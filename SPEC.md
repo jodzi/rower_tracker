@@ -247,12 +247,15 @@ export function setMetricText(el: HTMLElement, value: string): void {
 - **Direct Garmin Connect / Strava Sync & FIT/TCX Export:** User manually enters total distance into Garmin Connect.
 - **Manual Start/Stop Toggle UI:** V1 defaults to hands-free auto-start/auto-pause; architecture keeps telemetry and recording decoupled so adding a manual toggle later is trivial.
 - **Cloud Accounts / Cross-Device Sync / Backend:** Intentionally excluded to keep privacy, simplicity, and security maximal.
-- **Portrait-First Layout Optimization:** App is designed for landscape phone mounting.
+- **Portrait + Landscape Dual Orientation Support:** V1 locks PWA orientation to `landscape` in `manifest.webmanifest`; V2 will support seamless portrait and landscape layouts.
+- **Bulk History Cleanup ("Clear All" / Multi-Select Delete):** V1 supports single-session deletion (2-tap **Delete → Confirm Delete?** in History); V2 will add bulk clearing for test runs or old sessions.
+- **UI & SVG Chart Polish Pass:** Apply `frontend-ui-engineering` visual refinement to HUD typography, spacing, and History/Trends SVG charts after real Peloton class feedback.
 
 ---
 
 ## Open Questions
 
-1. **Pooboo Dual Scull BLE Quirks (first test findings):**
-   - **Verified:** Pooboo advertises `0x1826` directly (`Connect Rower` finds it without needing the fallback picker) and splits telemetry across alternating multipart `0x2AD1` notifications (including `0x0B00` for SPM/Stroke Count/Energy/HR/Elapsed Time), handled by `RowerDataMerger`.
-   - **Verify on next row:** Confirm from the updated multi-packet BLE Debug Inspector whether the Pooboo's other packet half populates FTMS Bit 5 (Instantaneous Power / Watts) natively or relies on the Concept2 split-to-watts fallback.
+None remaining for V1. Pooboo Dual Scull hardware behavior verified end-to-end on Pixel 7 Pro Chrome & installed fullscreen PWA:
+- Advertises `0x1826` directly (`Connect Rower` discovers it without needing the fallback picker).
+- Emits alternating multipart `0x2AD1` packets (merged cleanly by `RowerDataMerger`).
+- Populates native Instantaneous Power (`NativeW`, Bit 5).

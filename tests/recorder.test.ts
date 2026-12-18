@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import type { RowerData } from '../src/ble/ftms-parser';
+import { SessionRecorder } from '../src/session/recorder';
+
+function makePacket(overrides: Partial<RowerData> = {}): RowerData {
+  return {
+    flags: 0x082c,
+    rawHex: '2C 08',
+    strokeRateSpm: 0,
+    strokeCount: 0,
+    totalDistanceMeters: 0,
+    instantaneousPaceSec: 0,
+    instantaneousPowerWatts: 0,
+    ...overrides,
+  };
+}
+
+describe('SessionRecorder', () => {
+  it('stays in ready on idle packets and auto-starts on first active stroke without counting prior console distance', () => {
+    const recorder = new SessionRecorder();
+    expect(recorder.getSnapshot().state).toBe('disconnected');
+
+    recorder.onConnect();
+    expect(recorder.getSnapshot().state).toBe('ready');
+
+    // Idle packets while connected do not start recording
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 0, strokeCount: 5, totalDistanceMeters: 500 }), 1_000);
+    expect(recorder.getSnapshot().state).toBe('ready');
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(0);
+
+    // First active stroke anchors baseline at 500m and starts at 0m session distance
+    recorder.onTelemetry(
+      makePacket({
+        strokeRateSpm: 24,
+        strokeCount: 6,
+        totalDistanceMeters: 500,
+        instantaneousPaceSec: 120,
+        instantaneousPowerWatts: 203,
+      }),
+      2_000,
+    );
+    expect(recorder.getSnapshot().state).toBe('recording');
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(0);
+
+    recorder.onTelemetry(
+      makePacket({
+        strokeRateSpm: 24,
+        strokeCount: 7,
+        totalDistanceMeters: 510,
+        instantaneousPaceSec: 120,
+        instantaneousPowerWatts: 203,
+      }),
+      4_000,
+    );
+    const snap = recorder.getSnapshot();
+    expect(snap.totalDistanceMeters).toBe(10);
+    expect(snap.totalStrokes).toBe(1);
+    expect(snap.activeDurationSec).toBe(2);
+  });
+
+  it('supports manual start mode when autoStart is disabled', () => {
+    const recorder = new SessionRecorder({ autoStart: false });
+    recorder.onConnect();
+
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 26, strokeCount: 10, totalDistanceMeters: 200 }),
+      1_000,
+    );
+    expect(recorder.getSnapshot().state).toBe('ready');
+
+    recorder.startManual(2_000);
+    expect(recorder.getSnapshot().state).toBe('recording');
+
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 26, strokeCount: 12, totalDistanceMeters: 220 }),
+      5_000,
+    );
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(20);
+    expect(recorder.getSnapshot().totalStrokes).toBe(2);
+    expect(recorder.getSnapshot().activeDurationSec).toBe(3);
+  });
+
+  it('auto-pauses after 5 seconds of inactivity and auto-resumes on next stroke without counting paused time', () => {
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    recorder.onConnect();
+
+    // Start at t=1000
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 24, strokeCount: 1, totalDistanceMeters: 10, instantaneousPaceSec: 120 }),
+      1_000,
+    );
+    // Active at t=4000
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 24, strokeCount: 2, totalDistanceMeters: 25, instantaneousPaceSec: 120 }),
+      4_000,
+    );
+    expect(recorder.getSnapshot().activeDurationSec).toBe(3);
+
+    // Idle at t=4500 -> still recording (< 5000ms since last active at 4000)
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 0, strokeCount: 2, totalDistanceMeters: 25 }), 4_500);
+    expect(recorder.getSnapshot().state).toBe('recording');
+
+    // Tick at t=9000 -> 5000ms since last active (4000) -> auto-pause
+    recorder.tick(9_000);
+    expect(recorder.getSnapshot().state).toBe('paused');
+    const pausedDuration = recorder.getSnapshot().activeDurationSec;
+    expect(pausedDuration).toBe(8);
+
+    // Wait 20 seconds while paused, then resume with an active stroke at t=29000
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 25, strokeCount: 3, totalDistanceMeters: 35, instantaneousPaceSec: 118 }),
+      29_000,
+    );
+    expect(recorder.getSnapshot().state).toBe('recording');
+    expect(recorder.getSnapshot().activeDurationSec).toBe(pausedDuration);
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(25);
+
+    recorder.onTelemetry(
+      makePacket({ strokeRateSpm: 25, strokeCount: 4, totalDistanceMeters: 45, instantaneousPaceSec: 118 }),
+      31_000,
+    );
+    expect(recorder.getSnapshot().activeDurationSec).toBe(pausedDuration + 2);
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(35);
+  });
+
+  it('does not auto-resume from manual pause until resume() is called', () => {
+    const recorder = new SessionRecorder();
+    recorder.onConnect();
+
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 1, totalDistanceMeters: 0 }), 1_000);
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 2, totalDistanceMeters: 10 }), 3_000);
+
+    recorder.pauseManual(4_000);
+    expect(recorder.getSnapshot().state).toBe('paused');
+
+    // Stray strokes during manual pause do not auto-resume
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 3, totalDistanceMeters: 20 }), 6_000);
+    expect(recorder.getSnapshot().state).toBe('paused');
+
+    recorder.resume(8_000);
+    expect(recorder.getSnapshot().state).toBe('recording');
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 4, totalDistanceMeters: 30 }), 10_000);
+    expect(recorder.getSnapshot().activeDurationSec).toBe(5); // (4000-1000) + (10000-8000) = 5s
+  });
+
+  it('accumulates positive distance and stroke deltas across rower console resets', () => {
+    const recorder = new SessionRecorder();
+    recorder.onConnect();
+
+    const frames: Array<[number, number, number]> = [
+      // [timeMs, rawDistance, rawStrokes]
+      [1_000, 100, 10],
+      [2_000, 120, 11],
+      [3_000, 150, 13],
+      [4_000, 0, 0],     // Console reset!
+      [5_000, 25, 2],
+      [6_000, 60, 5],
+    ];
+
+    for (const [t, dist, strokes] of frames) {
+      recorder.onTelemetry(
+        makePacket({
+          strokeRateSpm: 24,
+          strokeCount: strokes,
+          totalDistanceMeters: dist,
+          instantaneousPaceSec: 120,
+        }),
+        t,
+      );
+    }
+
+    const snap = recorder.getSnapshot();
+    // 20 + 30 + 0 + 25 + 35 = 110m
+    expect(snap.totalDistanceMeters).toBe(110);
+    // 1 + 2 + 0 + 2 + 3 = 8 strokes
+    expect(snap.totalStrokes).toBe(8);
+  });
+
+  it('preserves session across BLE disconnect and reconnect with counter reset', () => {
+    const recorder = new SessionRecorder();
+    recorder.onConnect();
+
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 1, totalDistanceMeters: 100 }), 1_000);
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 3, totalDistanceMeters: 125 }), 4_000);
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(25);
+
+    recorder.onDisconnect(5_000);
+    expect(recorder.getSnapshot().state).toBe('paused');
+    expect(recorder.getSnapshot().activeDurationSec).toBe(4);
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(25);
+
+    // Reconnect; rower counter might have reset to 0 or jumped to 500
+    recorder.onConnect();
+    expect(recorder.getSnapshot().state).toBe('paused');
+
+    // First packet after reconnect anchors new raw baseline to 500 without adding 375m phantom jump
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 26, strokeCount: 1, totalDistanceMeters: 500 }), 10_000);
+    expect(recorder.getSnapshot().state).toBe('recording');
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(25);
+
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 26, strokeCount: 2, totalDistanceMeters: 515 }), 12_000);
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(40);
+    expect(recorder.getSnapshot().activeDurationSec).toBe(6);
+  });
+
+  it('downsamples telemetry to ~1 Hz samples and produces accurate finish summary', () => {
+    const recorder = new SessionRecorder();
+    recorder.onConnect();
+
+    // Send packets every 250ms from t=1000 to t=4000 (3 seconds active)
+    for (let t = 1_000; t <= 4_000; t += 250) {
+      const elapsed = (t - 1_000) / 1000;
+      recorder.onTelemetry(
+        makePacket({
+          strokeRateSpm: 24,
+          strokeCount: Math.floor(elapsed),
+          totalDistanceMeters: Math.round(elapsed * 5), // 5 m/s -> 15m in 3s
+          instantaneousPaceSec: 120,
+          instantaneousPowerWatts: 0, // test derived watts fallback
+        }),
+        t,
+      );
+    }
+
+    const session = recorder.finish(4_000);
+    expect(recorder.getSnapshot().state).toBe('finished');
+    expect(session.id).toBeTruthy();
+    expect(session.startedAt).toBe(1_000);
+    expect(session.endedAt).toBe(4_000);
+    expect(session.activeDurationSec).toBe(3);
+    expect(session.totalDistanceMeters).toBe(15);
+    expect(session.totalStrokes).toBe(3);
+    expect(session.avgSpm).toBe(24);
+    expect(session.avgWatts).toBe(203);
+    expect(session.avgSplitSec).toBe(100); // 3s / 15m * 500 = 100s
+    expect(session.note).toBe('');
+    // Samples recorded at ~1 Hz (t=0, 1, 2, 3 -> 4 samples)
+    expect(session.samples.length).toBe(4);
+    expect(session.samples[0]).toMatchObject({
+      t: 0,
+      spm: 24,
+      splitSec: 120,
+      watts: 203,
+      powerSource: 'derived',
+      distanceM: 0,
+    });
+    expect(session.samples[3]?.t).toBe(3);
+    expect(session.samples[3]?.distanceM).toBe(15);
+  });
+
+  it('resets cleanly on discard', () => {
+    const recorder = new SessionRecorder();
+    recorder.onConnect();
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 1, totalDistanceMeters: 10 }), 1_000);
+    recorder.onTelemetry(makePacket({ strokeRateSpm: 24, strokeCount: 2, totalDistanceMeters: 25 }), 3_000);
+
+    recorder.reset(true);
+    expect(recorder.getSnapshot()).toMatchObject({
+      state: 'ready',
+      activeDurationSec: 0,
+      totalDistanceMeters: 0,
+      totalStrokes: 0,
+    });
+
+    recorder.reset(false);
+    expect(recorder.getSnapshot().state).toBe('disconnected');
+  });
+});

@@ -91,13 +91,13 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Implement the workout session recorder (`disconnected` → `ready` → `recording` → `paused` → `finished`) decoupled from live telemetry, supporting hands-free auto-start on first stroke, 5s inactivity auto-pause, resume on next stroke, positive `totalDistance` delta tracking, and 1 Hz sample downsampling.
 
 **Acceptance criteria:**
-- [ ] Auto-starts on first active stroke and auto-pauses after 5s of zero activity; resumes cleanly on next stroke
-- [ ] Computes session distance from positive deltas so rower console resets never corrupt totals
-- [ ] Downsamples time-series samples to ~1 Hz and produces complete session summaries on finish
+- [x] Auto-starts on first active stroke and auto-pauses after 5s of zero activity; resumes cleanly on next stroke
+- [x] Computes session distance from positive deltas so rower console resets never corrupt totals
+- [x] Downsamples time-series samples to ~1 Hz and produces complete session summaries on finish
 
 **Verification:**
-- [ ] Tests pass: `npx vitest run tests/recorder.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
+- [x] Tests pass: `npx vitest run tests/recorder.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
 
 **Dependencies:** Task 2, Task 3
 

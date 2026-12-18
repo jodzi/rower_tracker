@@ -136,12 +136,12 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Build the OLED dark landscape HUD (`SPM` and `500m Split` primary, `Watts` prominent third, `Elapsed Time` and `Distance` secondary), Screen Wake Lock lifecycle with `visibilitychange` re-acquisition, disconnect/reconnect banner, top navigation bar, and collapsible BLE Debug Inspector.
 
 **Acceptance criteria:**
-- [ ] Live HUD updates immediately on BLE/Mock packets independently of recorder state
-- [ ] Screen Wake Lock acquired when connected/recording and re-acquired on foreground return
-- [ ] Collapsible BLE Debug Inspector shows raw hex bytes, flag bits, and parsed fields; zero `innerHTML` usage
+- [x] Live HUD updates immediately on BLE/Mock packets independently of recorder state
+- [x] Screen Wake Lock acquired when connected/recording and re-acquired on foreground return
+- [x] Collapsible BLE Debug Inspector shows raw hex bytes, flag bits, and parsed fields; zero `innerHTML` usage
 
 **Verification:**
-- [ ] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
+- [x] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
 - [ ] Manual check: Simulated row in landscape (`915×412`) renders cleanly with >= 48px touch targets
 
 **Dependencies:** Task 4, Task 5
@@ -156,8 +156,8 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ---
 
 ## Checkpoint: After Tasks 4–6
-- [ ] End-to-end simulated row updates live landscape HUD, auto-starts, auto-pauses, and resets cleanly
-- [ ] `npm run typecheck && npm run lint && npm test && npm run build` pass
+- [x] End-to-end simulated row updates live landscape HUD, auto-starts, auto-pauses, and resets cleanly
+- [x] `npm run typecheck && npm run lint && npm test && npm run build` pass
 
 ---
 

@@ -1,3 +1,61 @@
+import { BleClient, type ConnectionStatus, type TelemetrySource } from './ble/ble-client';
+import { MockRower } from './ble/mock-rower';
+import { SessionRecorder } from './session/recorder';
+import { HudView } from './ui/hud-view';
+
+type AppTab = 'live' | 'history' | 'trends';
+
+class WakeLockController {
+  private sentinel: WakeLockSentinel | null = null;
+  private shouldHold = false;
+
+  constructor() {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.shouldHold) {
+        void this.acquire();
+      }
+    });
+  }
+
+  setDesired(hold: boolean): void {
+    this.shouldHold = hold;
+    if (hold) {
+      void this.acquire();
+    } else {
+      void this.release();
+    }
+  }
+
+  private async acquire(): Promise<void> {
+    if (!this.shouldHold || this.sentinel !== null || !('wakeLock' in navigator)) {
+      return;
+    }
+    try {
+      const sentinel = await navigator.wakeLock.request('screen');
+      this.sentinel = sentinel;
+      sentinel.addEventListener('release', () => {
+        if (this.sentinel === sentinel) {
+          this.sentinel = null;
+        }
+      });
+    } catch {
+      // Wake Lock can fail on low-battery mode or unsupported platforms; non-fatal.
+    }
+  }
+
+  private async release(): Promise<void> {
+    const current = this.sentinel;
+    this.sentinel = null;
+    if (current) {
+      try {
+        await current.release();
+      } catch {
+        // Ignore release errors if already released.
+      }
+    }
+  }
+}
+
 function registerServiceWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) {
     return;
@@ -10,29 +68,227 @@ function registerServiceWorker(): void {
   });
 }
 
-function mountShell(root: HTMLElement): void {
-  const shell = document.createElement('main');
+function createPlaceholderView(title: string, copy: string): HTMLElement {
+  const panel = document.createElement('section');
+  panel.className = 'placeholder-panel';
+
+  const heading = document.createElement('h2');
+  heading.className = 'placeholder-title';
+  heading.textContent = title;
+
+  const p = document.createElement('p');
+  p.className = 'placeholder-copy';
+  p.textContent = copy;
+
+  panel.append(heading, p);
+  return panel;
+}
+
+function mountApp(root: HTMLElement): void {
+  const recorder = new SessionRecorder({ autoStart: true, inactivityTimeoutMs: 5_000 });
+  const wakeLock = new WakeLockController();
+
+  const shell = document.createElement('div');
   shell.className = 'app-shell';
 
-  const card = document.createElement('section');
-  card.className = 'shell-card';
+  // Top navigation + status bar
+  const topBar = document.createElement('header');
+  topBar.className = 'top-bar';
 
-  const title = document.createElement('h1');
-  title.className = 'shell-title';
-  title.textContent = 'Rower Tracker';
+  const navTabs = document.createElement('nav');
+  navTabs.className = 'nav-tabs';
 
-  const subtitle = document.createElement('p');
-  subtitle.className = 'shell-subtitle';
-  subtitle.textContent = 'Ready to connect';
+  const statusGroup = document.createElement('div');
+  statusGroup.className = 'status-group';
 
-  card.append(title, subtitle);
-  shell.append(card);
+  const connPill = document.createElement('span');
+  connPill.className = 'status-pill';
+  connPill.textContent = 'Offline';
+
+  const recPill = document.createElement('span');
+  recPill.className = 'status-pill';
+  recPill.textContent = 'Idle';
+
+  const debugBtn = document.createElement('button');
+  debugBtn.type = 'button';
+  debugBtn.className = 'btn btn-ghost btn-sm';
+  debugBtn.textContent = 'BLE Debug';
+
+  statusGroup.append(connPill, recPill, debugBtn);
+  topBar.append(navTabs, statusGroup);
+
+  const viewContainer = document.createElement('main');
+  viewContainer.className = 'view-container';
+
+  let activeSource: TelemetrySource | null = null;
+  let currentTab: AppTab = 'live';
+
+  const syncHeaderPills = (connStatus: ConnectionStatus): void => {
+    const recState = recorder.getSnapshot().state;
+    connPill.className = `status-pill is-${connStatus}`;
+    connPill.textContent =
+      connStatus === 'connected'
+        ? 'BLE Live'
+        : connStatus === 'connecting'
+          ? 'Connecting'
+          : connStatus === 'reconnecting'
+            ? 'Reconnecting'
+            : 'Disconnected';
+
+    recPill.className = `status-pill is-${recState}`;
+    recPill.textContent = recState;
+
+    wakeLock.setDesired(connStatus === 'connected' || recState === 'recording');
+  };
+
+  const telemetryCallbacks = {
+    onStatusChange: (status: ConnectionStatus, deviceName?: string, errorMessage?: string): void => {
+      if (status === 'connected') {
+        recorder.onConnect();
+      } else if (status === 'disconnected' || status === 'reconnecting') {
+        recorder.onDisconnect(Date.now());
+      }
+      hudView.updateConnection(status, deviceName, errorMessage);
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(status);
+    },
+    onReading: (reading: Parameters<HudView['updateLiveMetrics']>[0]): void => {
+      // Invariant: Live HUD always updates immediately, independent of recorder state.
+      hudView.updateLiveMetrics(reading);
+      recorder.onTelemetry(reading, Date.now());
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+    onParseError: (error: string, rawHex: string): void => {
+      hudView.recordParseError(error, rawHex);
+    },
+  };
+
+  const bleClient = new BleClient(telemetryCallbacks);
+  const mockRower = new MockRower(telemetryCallbacks, { intervalMs: 1_000, includeNativePower: true });
+
+  const hudView = new HudView({
+    onConnect: (acceptAllDevices) => {
+      activeSource = bleClient;
+      void bleClient.connect({ acceptAllDevices }).catch(() => {
+        // Error banner is handled via onStatusChange callback.
+      });
+    },
+    onSimulate: () => {
+      if (activeSource && activeSource !== mockRower) {
+        void activeSource.disconnect();
+      }
+      activeSource = mockRower;
+      void mockRower.connect();
+    },
+    onReconnect: () => {
+      if (activeSource) {
+        void activeSource.reconnect().catch(() => {
+          // Error banner is handled via onStatusChange callback.
+        });
+      }
+    },
+    onDisconnect: () => {
+      if (activeSource) {
+        void activeSource.disconnect();
+      }
+      hudView.clearLiveMetrics();
+    },
+    onPause: () => {
+      recorder.pauseManual(Date.now());
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+    onResume: () => {
+      recorder.resume(Date.now());
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+    onFinish: () => {
+      const session = recorder.finish(Date.now());
+      hudView.updateRecorder(recorder.getSnapshot(), session);
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+    onDiscard: () => {
+      const isConnected = activeSource?.getStatus() === 'connected';
+      recorder.reset(isConnected);
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+    onResetFinished: () => {
+      const isConnected = activeSource?.getStatus() === 'connected';
+      recorder.reset(isConnected);
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+  });
+
+  debugBtn.addEventListener('click', () => {
+    const isOpen = hudView.toggleDebug();
+    debugBtn.classList.toggle('is-active', isOpen);
+  });
+
+  const historyPlaceholder = createPlaceholderView(
+    'Workout History',
+    'Saved rows and per-workout SVG charts will appear here after storage is wired in Phase 3.',
+  );
+  const trendsPlaceholder = createPlaceholderView(
+    'Trends',
+    'Over-time 500m Split, Watts, and Distance SVG charts will appear here in Phase 3.',
+  );
+
+  const tabDefs: Array<{ id: AppTab; label: string }> = [
+    { id: 'live', label: 'Live HUD' },
+    { id: 'history', label: 'History' },
+    { id: 'trends', label: 'Trends' },
+  ];
+
+  const tabButtons = new Map<AppTab, HTMLButtonElement>();
+  const selectTab = (tab: AppTab): void => {
+    currentTab = tab;
+    for (const [id, btn] of tabButtons.entries()) {
+      btn.classList.toggle('is-active', id === currentTab);
+    }
+    if (tab === 'live') {
+      viewContainer.replaceChildren(hudView.getElement());
+    } else if (tab === 'history') {
+      viewContainer.replaceChildren(historyPlaceholder);
+    } else {
+      viewContainer.replaceChildren(trendsPlaceholder);
+    }
+  };
+
+  for (const def of tabDefs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nav-tab';
+    btn.textContent = def.label;
+    btn.addEventListener('click', () => selectTab(def.id));
+    tabButtons.set(def.id, btn);
+    navTabs.append(btn);
+  }
+
+  // Keep recorder clock & auto-pause responsive even when BLE notifications pause.
+  window.setInterval(() => {
+    const prevState = recorder.getSnapshot().state;
+    recorder.tick(Date.now());
+    const nextSnapshot = recorder.getSnapshot();
+    if (nextSnapshot.state === 'recording' || nextSnapshot.state !== prevState) {
+      hudView.updateRecorder(nextSnapshot);
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    }
+  }, 1_000);
+
+  selectTab('live');
+  syncHeaderPills('disconnected');
+
+  shell.append(topBar, viewContainer);
   root.replaceChildren(shell);
 }
 
 const appRoot = document.getElementById('app');
 if (appRoot) {
-  mountShell(appRoot);
+  mountApp(appRoot);
 }
 
 registerServiceWorker();

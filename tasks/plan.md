@@ -33,7 +33,7 @@ Build a lightweight, ad-free, 100% client-side, landscape-first Web Bluetooth PW
 
 ### Phase 3: Storage, History, Trends & Export
 - [x] Task 7: IndexedDB session repository (`src/storage/db.ts`) + unit tests (`tests/db.test.ts`)
-- [ ] Task 8: Sanitized CSV exporter (`src/storage/csv.ts`) + unit tests (`tests/csv.test.ts`)
+- [x] Task 8: Sanitized CSV exporter (`src/storage/csv.ts`) + unit tests (`tests/csv.test.ts`)
 - [ ] Task 9: Post-workout Summary Modal (`src/ui/summary-modal.ts`) wired to recorder finish & IndexedDB
 - [ ] Task 10: Inline SVG chart builder (`src/ui/svg-chart.ts`), History view (`src/ui/history-view.ts`), and Trends view (`src/ui/trends-view.ts`)
 

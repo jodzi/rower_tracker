@@ -190,12 +190,12 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Implement single-session 1 Hz time-series CSV and all-sessions summary CSV serializers with formula-injection escaping (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`) and browser file download helper.
 
 **Acceptance criteria:**
-- [ ] Exports valid RFC-4180 quoted CSV for both single-session samples and multi-session summaries
-- [ ] Escapes formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) on string fields
+- [x] Exports valid RFC-4180 quoted CSV for both single-session samples and multi-session summaries
+- [x] Escapes formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`) on string fields
 
 **Verification:**
-- [ ] Tests pass: `npx vitest run tests/csv.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
+- [x] Tests pass: `npx vitest run tests/csv.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
 
 **Dependencies:** Task 4
 

@@ -114,12 +114,12 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Implement the Web Bluetooth GATT `0x1826` / `0x2AD1` client (with primary filtered discovery, "Show all Bluetooth devices" fallback, and disconnect/reconnect handling) alongside a Mock Rower Simulator emitting realistic binary FTMS `0x2AD1` `DataView` frames through `parseRowerData()`.
 
 **Acceptance criteria:**
-- [ ] `BleClient` supports filtered `0x1826` discovery, `acceptAllDevices` fallback, and reconnect notifications
-- [ ] `MockRower` generates realistic binary `DataView` packets (warm-up, steady-state, pause, resume) fed through `parseRowerData()`
+- [x] `BleClient` supports filtered `0x1826` discovery, `acceptAllDevices` fallback, and reconnect notifications
+- [x] `MockRower` generates realistic binary `DataView` packets (warm-up, steady-state, pause, resume) fed through `parseRowerData()`
 
 **Verification:**
-- [ ] Tests pass: `npm test`
-- [ ] Build succeeds: `npm run typecheck && npm run lint && npm run build`
+- [x] Tests pass: `npm test`
+- [x] Build succeeds: `npm run typecheck && npm run lint && npm run build`
 
 **Dependencies:** Task 2
 

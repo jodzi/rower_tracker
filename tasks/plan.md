@@ -25,7 +25,7 @@ Build a lightweight, ad-free, 100% client-side, landscape-first Web Bluetooth PW
 
 ### Phase 2: Live HUD & Recording
 - [x] Task 4: Decoupled session recorder state machine (`src/session/recorder.ts`) + unit tests (`tests/recorder.test.ts`)
-- [ ] Task 5: Web Bluetooth FTMS client (`src/ble/ble-client.ts`) + Mock Rower Simulator (`src/ble/mock-rower.ts`)
+- [x] Task 5: Web Bluetooth FTMS client (`src/ble/ble-client.ts`) + Mock Rower Simulator (`src/ble/mock-rower.ts`)
 - [ ] Task 6: Live landscape HUD, Screen Wake Lock & BLE Debug Inspector (`src/ui/hud-view.ts`, `src/styles/main.css`, `src/main.ts`)
 
 ### Checkpoint: Core Live Flow

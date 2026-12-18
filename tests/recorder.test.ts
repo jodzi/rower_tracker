@@ -17,7 +17,7 @@ function makePacket(overrides: Partial<RowerData> = {}): RowerData {
 
 describe('SessionRecorder', () => {
   it('stays in ready on idle packets and auto-starts on first active stroke without counting prior console distance', () => {
-    const recorder = new SessionRecorder();
+    const recorder = new SessionRecorder({ distanceMode: 'raw' });
     expect(recorder.getSnapshot().state).toBe('disconnected');
 
     recorder.onConnect();
@@ -81,7 +81,7 @@ describe('SessionRecorder', () => {
   });
 
   it('auto-pauses after 5 seconds of inactivity and auto-resumes on next stroke without counting paused time', () => {
-    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000, distanceMode: 'raw' });
     recorder.onConnect();
 
     // Start at t=1000
@@ -144,7 +144,7 @@ describe('SessionRecorder', () => {
   });
 
   it('accumulates positive distance and stroke deltas across rower console resets', () => {
-    const recorder = new SessionRecorder();
+    const recorder = new SessionRecorder({ distanceMode: 'raw' });
     recorder.onConnect();
 
     const frames: Array<[number, number, number]> = [
@@ -204,7 +204,7 @@ describe('SessionRecorder', () => {
   });
 
   it('downsamples telemetry to ~1 Hz samples and produces accurate finish summary', () => {
-    const recorder = new SessionRecorder();
+    const recorder = new SessionRecorder({ distanceMode: 'raw' });
     recorder.onConnect();
 
     // Send packets every 250ms from t=1000 to t=4000 (3 seconds active)
@@ -268,7 +268,7 @@ describe('SessionRecorder', () => {
 
   it('records complete 1 Hz samples without double counting when alternating multipart packets pass through RowerDataMerger', () => {
     const merger = new RowerDataMerger();
-    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000, distanceMode: 'raw' });
     recorder.onConnect();
 
     const emit = (raw: RowerData, nowMs: number): void => {
@@ -308,5 +308,81 @@ describe('SessionRecorder', () => {
     expect(rec2.getSnapshot().state).toBe('recording');
     rec2.onTelemetry(merger2.merge({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 0, strokeCount: 1 }, 6_000), 6_000);
     expect(rec2.getSnapshot().state).toBe('paused');
+  });
+
+  it('integrates distance from 500m pace by default, ignoring coarse 10m Pooboo jumps and paused gaps', () => {
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    recorder.onConnect();
+
+    // Steady 160s/500m (2:40/500m = 3.125 m/s) for 32 seconds = 100m,
+    // even though the raw counter only jumps to 70m.
+    for (let sec = 0; sec <= 32; sec += 1) {
+      recorder.onTelemetry(
+        makePacket({
+          strokeRateSpm: 30,
+          strokeCount: Math.floor(sec * 0.5),
+          totalDistanceMeters: Math.floor(sec / 5) * 10, // coarse 60-70m
+          instantaneousPaceSec: 160,
+          instantaneousPowerWatts: 47,
+        }),
+        1_000 + sec * 1_000,
+      );
+    }
+
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(100);
+
+    // Pause for 30s and resume: paused time must NOT add phantom distance
+    recorder.pauseManual(33_000);
+    recorder.onTelemetry(
+      makePacket({
+        strokeRateSpm: 30,
+        strokeCount: 17,
+        totalDistanceMeters: 70,
+        instantaneousPaceSec: 160,
+        instantaneousPowerWatts: 47,
+      }),
+      64_000,
+    );
+    recorder.resume(64_000);
+    recorder.onTelemetry(
+      makePacket({
+        strokeRateSpm: 30,
+        strokeCount: 18,
+        totalDistanceMeters: 70,
+        instantaneousPaceSec: 160,
+        instantaneousPowerWatts: 47,
+      }),
+      66_000,
+    );
+
+    // +2s at 3.125 m/s = +6.25m -> 106m total
+    const session = recorder.finish(66_000);
+    expect(session.totalDistanceMeters).toBe(106);
+    expect(session.avgSplitSec).toBeCloseTo(160.4, 0);
+  });
+
+  it('integrates multipart packets smoothly through RowerDataMerger without double counting', () => {
+    const merger = new RowerDataMerger();
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    recorder.onConnect();
+
+    const emit = (raw: RowerData, nowMs: number): void => {
+      recorder.onTelemetry(merger.merge(raw, nowMs), nowMs);
+    };
+
+    // Start at t=1000 with alternating 250ms packets at steady 125s/500m (4.0 m/s)
+    emit({ flags: 0x002d, rawHex: '2D 00', totalDistanceMeters: 0, instantaneousPaceSec: 125, instantaneousPowerWatts: 32 }, 1_000);
+    emit({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 22, strokeCount: 1, elapsedTimeSec: 1 }, 1_000);
+
+    for (let t = 1_500; t <= 11_000; t += 500) {
+      if ((t / 500) % 2 === 1) {
+        emit({ flags: 0x002d, rawHex: '2D 00', totalDistanceMeters: 0, instantaneousPaceSec: 125, instantaneousPowerWatts: 32 }, t);
+      } else {
+        emit({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 22, strokeCount: Math.floor(t / 2_500), elapsedTimeSec: Math.floor(t / 1_000) }, t);
+      }
+    }
+
+    // 10 active seconds at 4.0 m/s = 40m
+    expect(recorder.getSnapshot().totalDistanceMeters).toBe(40);
   });
 });

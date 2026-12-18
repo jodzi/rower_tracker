@@ -46,8 +46,8 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
   - If Bit 5 is absent or `0` while `instantaneousPace` is valid (`60 <= paceSeconds <= 600`), compute derived watts via the Concept2-standard power curve:
     `Math.round(2.80 / Math.pow(paceSeconds / 500, 3))`
     and tag the reading as `derived` (indicated subtly in the UI, e.g., `~W` or `est`).
-- **Distance Delta Tracking:**
-  - Track session distance by summing positive deltas between consecutive `totalDistance` notifications rather than trusting raw cumulative values directly, preventing a mid-workout Pooboo console reset/sleep from corrupting session totals.
+- **Pace-Integrated Distance (with Raw Delta Fallback):**
+  - The Pooboo Dual Scull's raw `totalDistance` counter ticks in coarse 10m jumps and under-reports ~35% relative to its own `instantaneousPace`. By default (`distanceMode: 'pace'`), `SessionRecorder` integrates distance smoothly from `(500 / instantaneousPaceSec) * dtSec` (clamped `dtSec <= 5s`, paused gaps excluded), matching Kinomap and keeping live split, session average split, and Garmin Connect consistent. When valid pace (`60–600s`) is unavailable (or `distanceMode: 'raw'`), it falls back to positive deltas of `totalDistance` so mid-session console resets do not corrupt totals.
 - **BLE Debug Inspector:**
   - Collapsible drawer/panel accessible from the top bar displaying the latest raw hex packet, decoded flag bits, and parsed fields so any Pooboo firmware quirks can be diagnosed directly on the Pixel 7 Pro.
 
@@ -57,6 +57,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
   - **Primary Row (Largest):** `Stroke Rate (SPM)` and `500m Split (M:SS)`.
   - **Prominent Third Metric:** `Watts (W)`.
   - **Secondary Row:** `Elapsed Time (MM:SS)` and `Distance (m)` (plus connection/recorder status badge and action buttons).
+  - **Bottom Bar in Landscape:** Navigation/status bar (`Live HUD / History / Trends`, pills, `BLE Debug`, `Fullscreen`) sits along the bottom edge in landscape so Time, Distance, and action controls clear the rower's phone-holder lip.
   - Touch targets for interactive buttons at least `48×48px` for sweaty-finger usability.
 - **Screen Wake Lock:**
   - Acquire `navigator.wakeLock.request('screen')` whenever connected or actively recording; automatically re-acquire on `document.visibilitychange` when returning to foreground.

@@ -8,6 +8,7 @@ import {
 } from './metrics';
 
 export type RecorderState = 'disconnected' | 'ready' | 'recording' | 'paused' | 'finished';
+export type DistanceMode = 'pace' | 'raw';
 
 export interface WorkoutSample {
   t: number;
@@ -43,9 +44,11 @@ export interface RecorderSnapshot {
 export interface RecorderOptions {
   autoStart?: boolean;
   inactivityTimeoutMs?: number;
+  distanceMode?: DistanceMode;
 }
 
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 5_000;
+const MAX_PACE_INTEGRATION_DT_SEC = 5;
 
 function generateSessionId(startedAt: number): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -73,6 +76,7 @@ function averageOf(values: number[]): number | null {
 export class SessionRecorder {
   private readonly autoStart: boolean;
   private readonly inactivityTimeoutMs: number;
+  private readonly distanceMode: DistanceMode;
 
   private state: RecorderState = 'disconnected';
   private manualPause = false;
@@ -81,6 +85,7 @@ export class SessionRecorder {
   private accumulatedActiveMs = 0;
   private lastActiveMs: number | null = null;
   private lastKnownMs: number | null = null;
+  private lastDistanceTickMs: number | null = null;
 
   private totalDistanceMeters = 0;
   private totalStrokes = 0;
@@ -94,6 +99,7 @@ export class SessionRecorder {
   constructor(options: RecorderOptions = {}) {
     this.autoStart = options.autoStart ?? true;
     this.inactivityTimeoutMs = options.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+    this.distanceMode = options.distanceMode ?? 'pace';
   }
 
   getSnapshot(nowMs?: number): RecorderSnapshot {
@@ -103,7 +109,7 @@ export class SessionRecorder {
     return {
       state: this.state,
       activeDurationSec: Math.round(activeMs / 1000),
-      totalDistanceMeters: this.totalDistanceMeters,
+      totalDistanceMeters: Math.round(this.totalDistanceMeters),
       totalStrokes: this.totalStrokes,
       sampleCount: this.samples.length,
     };
@@ -161,6 +167,7 @@ export class SessionRecorder {
     this.state = 'recording';
     this.segmentStartMs = nowMs;
     this.lastActiveMs = nowMs;
+    this.lastDistanceTickMs = nowMs;
   }
 
   onTelemetry(reading: RowerData, nowMs: number): void {
@@ -184,14 +191,14 @@ export class SessionRecorder {
     if (this.state === 'paused') {
       if (!this.manualPause && activeStroke) {
         this.resume(nowMs);
-        this.anchorOrAccumulateCounters(reading);
+        this.anchorOrAccumulateCounters(reading, nowMs);
         this.recordSampleIfDue(reading, nowMs);
       }
       return;
     }
 
     // state === 'recording'
-    this.anchorOrAccumulateCounters(reading);
+    this.anchorOrAccumulateCounters(reading, nowMs);
 
     if (activeStroke) {
       this.lastActiveMs = nowMs;
@@ -223,7 +230,8 @@ export class SessionRecorder {
 
     const startedAt = this.startedAt ?? nowMs;
     const activeDurationSec = Math.round(this.accumulatedActiveMs / 1000);
-    const avgSplitSec = computeAverageSplitSec(this.totalDistanceMeters, activeDurationSec);
+    const roundedDistance = Math.round(this.totalDistanceMeters);
+    const avgSplitSec = computeAverageSplitSec(roundedDistance, activeDurationSec);
 
     const wattValues = this.samples
       .map((s) => s.watts)
@@ -240,7 +248,7 @@ export class SessionRecorder {
       startedAt,
       endedAt: nowMs,
       activeDurationSec,
-      totalDistanceMeters: this.totalDistanceMeters,
+      totalDistanceMeters: roundedDistance,
       totalStrokes: this.totalStrokes,
       avgSplitSec: avgSplitSec !== null ? Math.round(avgSplitSec * 10) / 10 : null,
       avgWatts: rawAvgWatts !== null ? Math.round(rawAvgWatts) : null,
@@ -258,6 +266,7 @@ export class SessionRecorder {
     this.accumulatedActiveMs = 0;
     this.lastActiveMs = null;
     this.lastKnownMs = null;
+    this.lastDistanceTickMs = null;
     this.totalDistanceMeters = 0;
     this.totalStrokes = 0;
     this.lastRawDistance = null;
@@ -274,6 +283,7 @@ export class SessionRecorder {
     this.segmentStartMs = nowMs;
     this.accumulatedActiveMs = 0;
     this.lastActiveMs = nowMs;
+    this.lastDistanceTickMs = nowMs;
     this.totalDistanceMeters = 0;
     this.totalStrokes = 0;
     this.samples = [];
@@ -286,6 +296,7 @@ export class SessionRecorder {
   private pauseInternal(nowMs: number, manual: boolean): void {
     this.accumulatedActiveMs = this.getActiveDurationMs(nowMs);
     this.segmentStartMs = null;
+    this.lastDistanceTickMs = null;
     this.state = 'paused';
     this.manualPause = manual;
   }
@@ -318,13 +329,34 @@ export class SessionRecorder {
     return false;
   }
 
-  private anchorOrAccumulateCounters(reading: RowerData): void {
-    if (reading.totalDistanceMeters !== undefined) {
+  private anchorOrAccumulateCounters(reading: RowerData, nowMs: number): void {
+    const validPace =
+      reading.instantaneousPaceSec !== undefined &&
+      Number.isFinite(reading.instantaneousPaceSec) &&
+      reading.instantaneousPaceSec >= MIN_VALID_PACE_SEC &&
+      reading.instantaneousPaceSec <= MAX_VALID_PACE_SEC
+        ? reading.instantaneousPaceSec
+        : null;
+
+    if (this.distanceMode === 'pace' && validPace !== null) {
+      if (this.lastDistanceTickMs !== null) {
+        const dtSec = Math.min(
+          MAX_PACE_INTEGRATION_DT_SEC,
+          Math.max(0, (nowMs - this.lastDistanceTickMs) / 1000),
+        );
+        this.totalDistanceMeters += (500 / validPace) * dtSec;
+      }
+      if (reading.totalDistanceMeters !== undefined) {
+        this.lastRawDistance = reading.totalDistanceMeters;
+      }
+    } else if (reading.totalDistanceMeters !== undefined) {
       if (this.lastRawDistance !== null && reading.totalDistanceMeters >= this.lastRawDistance) {
         this.totalDistanceMeters += reading.totalDistanceMeters - this.lastRawDistance;
       }
       this.lastRawDistance = reading.totalDistanceMeters;
     }
+
+    this.lastDistanceTickMs = nowMs;
 
     if (reading.strokeCount !== undefined) {
       if (this.lastRawStrokeCount !== null && reading.strokeCount >= this.lastRawStrokeCount) {
@@ -360,7 +392,7 @@ export class SessionRecorder {
       splitSec: validPace,
       watts: power.watts,
       powerSource: power.source,
-      distanceM: this.totalDistanceMeters,
+      distanceM: Math.round(this.totalDistanceMeters),
     });
   }
 }

@@ -36,7 +36,7 @@ npm run preview    # Preview production bundle
    - When `flags & 0x0001 === 1`, those two fields are **omitted**.
    - The Pooboo Dual Scull emits alternating multipart `0x2AD1` notifications (e.g., `0x0B00` for SPM/strokes/energy/elapsed vs. `Bit 0 = 1` for distance/pace/power); always pass raw packets through `RowerDataMerger` before updating the HUD or recorder.
    - Always bounds-check `DataView.byteLength` before reading any field.
-2. **Distance Deltas:** Compute session distance from positive deltas of reported `totalDistance` so mid-session rower console resets do not corrupt totals.
+2. **Pace-Integrated Distance (Raw Delta Fallback):** The Pooboo's raw `totalDistance` ticks in 10m chunks and runs ~35% short of its own 500m split. Default `SessionRecorder` (`distanceMode: 'pace'`) integrates `(500 / instantaneousPaceSec) * dtSec` while recording (paused gaps excluded) and falls back to positive `totalDistance` deltas when pace is absent or `distanceMode: 'raw'`.
 3. **Watts Fallback:** Use native FTMS Instantaneous Power (Bit 5) when present and `> 0`; otherwise derive from valid 500m split (`60–600s`) using `Math.round(2.80 / Math.pow(paceSeconds / 500, 3))` and mark as derived.
 4. **Strict CSP & Zero Network:** Never add external CDNs, analytics, ads, or outbound `fetch`/WebSocket calls (`connect-src 'none'`).
 5. **No `innerHTML` with dynamic data:** Always use `document.createElement` and `textContent` (or safe SVG element creation via `createElementNS`).

@@ -168,12 +168,12 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Implement a typed IndexedDB wrapper (`rower-tracker-db`) for saving, listing (reverse-chronological), reading, updating notes, and deleting workout sessions offline.
 
 **Acceptance criteria:**
-- [ ] Persists full `WorkoutSession` records (summary + 1 Hz samples + optional note) in IndexedDB
-- [ ] Lists sessions newest-first and supports delete by ID
+- [x] Persists full `WorkoutSession` records (summary + 1 Hz samples + optional note) in IndexedDB
+- [x] Lists sessions newest-first and supports delete by ID
 
 **Verification:**
-- [ ] Tests pass: `npx vitest run tests/db.test.ts` (using `fake-indexeddb`)
-- [ ] Build succeeds: `npm run typecheck && npm run build`
+- [x] Tests pass: `npx vitest run tests/db.test.ts` (using `fake-indexeddb`)
+- [x] Build succeeds: `npm run typecheck && npm run build`
 
 **Dependencies:** Task 4
 

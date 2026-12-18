@@ -147,13 +147,16 @@ export function createLineChart(options: ChartOptions): HTMLElement {
     return card;
   }
 
-  const latest = points[points.length - 1];
-  if (latest) {
-    const badge = document.createElement('span');
-    badge.className = 'chart-latest';
-    badge.textContent = formatY(latest.value);
-    header.append(badge);
+  let peakValue = points[0]?.value ?? 0;
+  for (const pt of points) {
+    if (invertY ? pt.value < peakValue : pt.value > peakValue) {
+      peakValue = pt.value;
+    }
   }
+  const badge = document.createElement('span');
+  badge.className = 'chart-latest';
+  badge.textContent = invertY ? `Best ${formatY(peakValue)}` : `Max ${formatY(peakValue)}`;
+  header.append(badge);
 
   const width = 600;
   const padLeft = 52;
@@ -264,13 +267,14 @@ export function createBarChart(options: ChartOptions): HTMLElement {
     return card;
   }
 
-  const latest = points[points.length - 1];
-  if (latest) {
-    const badge = document.createElement('span');
-    badge.className = 'chart-latest';
-    badge.textContent = formatY(latest.value);
-    header.append(badge);
+  let maxVal = 0;
+  for (const pt of points) {
+    if (pt.value > maxVal) maxVal = pt.value;
   }
+  const badge = document.createElement('span');
+  badge.className = 'chart-latest';
+  badge.textContent = `Max ${formatY(maxVal)}`;
+  header.append(badge);
 
   const width = 600;
   const padLeft = 52;
@@ -280,10 +284,6 @@ export function createBarChart(options: ChartOptions): HTMLElement {
   const plotWidth = width - padLeft - padRight;
   const plotHeight = height - padTop - padBottom;
 
-  let maxVal = 0;
-  for (const pt of points) {
-    if (pt.value > maxVal) maxVal = pt.value;
-  }
   const max = maxVal > 0 ? maxVal * 1.1 : 100;
 
   const svg = svgEl('svg', {

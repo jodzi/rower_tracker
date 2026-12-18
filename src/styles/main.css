@@ -43,6 +43,7 @@ body {
 }
 
 .top-bar {
+  order: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -111,6 +112,7 @@ body {
 }
 
 .view-container {
+  order: 1;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -625,9 +627,21 @@ body {
   font-size: 1.05rem;
 }
 
-.detail-note {
-  font-size: 0.85rem;
-  color: var(--muted);
+.detail-note-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.detail-note-input {
+  flex: 1;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #07090d;
+  color: var(--text);
+  font-size: 0.9rem;
 }
 
 .detail-actions {
@@ -687,6 +701,16 @@ body {
   color: var(--muted);
   font-size: 0.85rem;
   text-align: center;
+}
+
+@media (orientation: portrait) {
+  .top-bar {
+    order: 1;
+  }
+
+  .view-container {
+    order: 2;
+  }
 }
 
 @media (max-width: 760px) {

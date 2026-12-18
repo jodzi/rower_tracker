@@ -6,6 +6,7 @@ export interface HistoryViewHandlers {
   onExportSessionCsv: (session: WorkoutSession) => void;
   onExportAllCsv: () => void;
   onDeleteSession: (sessionId: string) => Promise<void>;
+  onSaveNote: (sessionId: string, note: string) => Promise<void>;
 }
 
 function createEl<K extends keyof HTMLElementTagNameMap>(
@@ -144,10 +145,7 @@ export class HistoryView {
   private renderDetail(container: HTMLElement, session: WorkoutSession): void {
     const header = createEl('div', 'detail-header');
     const headerInfo = createEl('div');
-    headerInfo.append(
-      createEl('h3', 'detail-title', formatSessionDate(session.startedAt)),
-      createEl('div', 'detail-note', session.note || 'No workout note'),
-    );
+    headerInfo.append(createEl('h3', 'detail-title', formatSessionDate(session.startedAt)));
 
     const actions = createEl('div', 'detail-actions');
     const exportBtn = createEl('button', 'btn btn-secondary btn-sm', 'Export CSV');
@@ -173,6 +171,45 @@ export class HistoryView {
 
     actions.append(exportBtn, deleteBtn);
     header.append(headerInfo, actions);
+
+    const noteForm = createEl('form', 'detail-note-row');
+    const noteInput = createEl('input', 'detail-note-input');
+    noteInput.type = 'text';
+    noteInput.maxLength = 200;
+    noteInput.placeholder = 'Add workout note…';
+    noteInput.value = session.note;
+    noteInput.setAttribute('aria-label', 'Workout note');
+
+    const saveNoteBtn = createEl('button', 'btn btn-secondary btn-sm', 'Save Note');
+    saveNoteBtn.type = 'submit';
+    saveNoteBtn.disabled = true;
+
+    noteInput.addEventListener('input', () => {
+      saveNoteBtn.disabled = noteInput.value.trim() === session.note;
+      saveNoteBtn.textContent = 'Save Note';
+    });
+
+    noteForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const trimmed = noteInput.value.trim();
+      if (trimmed === session.note) {
+        return;
+      }
+      saveNoteBtn.disabled = true;
+      saveNoteBtn.textContent = 'Saving…';
+      void this.handlers
+        .onSaveNote(session.id, trimmed)
+        .then(() => {
+          session.note = trimmed;
+          saveNoteBtn.textContent = 'Saved';
+        })
+        .catch(() => {
+          saveNoteBtn.disabled = false;
+          saveNoteBtn.textContent = 'Retry Save';
+        });
+    });
+
+    noteForm.append(noteInput, saveNoteBtn);
 
     const stats = createEl('div', 'summary-stats-grid');
     const addStat = (label: string, val: string): void => {
@@ -230,6 +267,6 @@ export class HistoryView {
       }),
     );
 
-    container.append(header, stats, charts);
+    container.append(header, noteForm, stats, charts);
   }
 }

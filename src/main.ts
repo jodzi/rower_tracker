@@ -216,6 +216,10 @@ function mountApp(root: HTMLElement): void {
       await sessionRepo.deleteSession(sessionId);
       await refreshHistoryAndTrends();
     },
+    onSaveNote: async (sessionId, note) => {
+      await sessionRepo.updateSessionNote(sessionId, note);
+      await refreshHistoryAndTrends();
+    },
   });
 
   const trendsView = new TrendsView();

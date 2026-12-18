@@ -73,9 +73,12 @@ function registerServiceWorker(): void {
   }
 
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Service worker registration failure should not block app startup.
-    });
+    void navigator.serviceWorker
+      .register('./sw.js')
+      .then((registration) => registration.update())
+      .catch(() => {
+        // Service worker registration failure should not block app startup.
+      });
   });
 }
 
@@ -112,6 +115,36 @@ function mountApp(root: HTMLElement): void {
   debugBtn.textContent = 'BLE Debug';
 
   statusGroup.append(connPill, recPill, debugBtn);
+
+  if (document.fullscreenEnabled) {
+    const fullscreenBtn = document.createElement('button');
+    fullscreenBtn.type = 'button';
+    fullscreenBtn.className = 'btn btn-ghost btn-sm';
+    fullscreenBtn.textContent = 'Fullscreen';
+
+    const syncFullscreenBtn = (): void => {
+      const isFull = document.fullscreenElement !== null;
+      fullscreenBtn.textContent = isFull ? 'Exit Full' : 'Fullscreen';
+      fullscreenBtn.classList.toggle('is-active', isFull);
+    };
+
+    fullscreenBtn.addEventListener('click', () => {
+      if (document.fullscreenElement !== null) {
+        void document.exitFullscreen().catch(() => {
+          // Ignore exitFullscreen errors if browser already exited.
+        });
+      } else {
+        void document.documentElement.requestFullscreen().catch(() => {
+          // Ignore requestFullscreen errors on unsupported devices.
+        });
+      }
+    });
+
+    document.addEventListener('fullscreenchange', syncFullscreenBtn);
+    syncFullscreenBtn();
+    statusGroup.append(fullscreenBtn);
+  }
+
   topBar.append(navTabs, statusGroup);
 
   const viewContainer = document.createElement('main');

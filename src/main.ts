@@ -1,10 +1,17 @@
 import { BleClient, type ConnectionStatus, type TelemetrySource } from './ble/ble-client';
 import { MockRower } from './ble/mock-rower';
 import { SessionRecorder } from './session/recorder';
-import { buildSessionCsvFilename, downloadCsv, serializeSessionCsv } from './storage/csv';
+import {
+  buildSessionCsvFilename,
+  downloadCsv,
+  serializeSessionCsv,
+  serializeSessionsSummaryCsv,
+} from './storage/csv';
 import { SessionRepository } from './storage/db';
+import { HistoryView } from './ui/history-view';
 import { HudView } from './ui/hud-view';
 import { SummaryModal } from './ui/summary-modal';
+import { TrendsView } from './ui/trends-view';
 
 type AppTab = 'live' | 'history' | 'trends';
 
@@ -69,22 +76,6 @@ function registerServiceWorker(): void {
       // Service worker registration failure should not block app startup.
     });
   });
-}
-
-function createPlaceholderView(title: string, copy: string): HTMLElement {
-  const panel = document.createElement('section');
-  panel.className = 'placeholder-panel';
-
-  const heading = document.createElement('h2');
-  heading.className = 'placeholder-title';
-  heading.textContent = title;
-
-  const p = document.createElement('p');
-  p.className = 'placeholder-copy';
-  p.textContent = copy;
-
-  panel.append(heading, p);
-  return panel;
 }
 
 function mountApp(root: HTMLElement): void {
@@ -171,9 +162,38 @@ function mountApp(root: HTMLElement): void {
   const bleClient = new BleClient(telemetryCallbacks);
   const mockRower = new MockRower(telemetryCallbacks, { intervalMs: 1_000, includeNativePower: true });
 
+  const historyView = new HistoryView({
+    onExportSessionCsv: (session) => {
+      downloadCsv(buildSessionCsvFilename(session), serializeSessionCsv(session));
+    },
+    onExportAllCsv: () => {
+      void sessionRepo.listSessions().then((sessions) => {
+        if (sessions.length === 0) return;
+        downloadCsv('rower-tracker-summary.csv', serializeSessionsSummaryCsv(sessions));
+      });
+    },
+    onDeleteSession: async (sessionId) => {
+      await sessionRepo.deleteSession(sessionId);
+      await refreshHistoryAndTrends();
+    },
+  });
+
+  const trendsView = new TrendsView();
+
+  const refreshHistoryAndTrends = async (): Promise<void> => {
+    try {
+      const sessions = await sessionRepo.listSessions();
+      historyView.setSessions(sessions);
+      trendsView.setSessions(sessions);
+    } catch {
+      // Ignore transient IndexedDB read errors on startup.
+    }
+  };
+
   const summaryModal = new SummaryModal({
     onSaveNote: async (sessionId, note) => {
       await sessionRepo.updateSessionNote(sessionId, note);
+      await refreshHistoryAndTrends();
     },
     onExportCsv: (session) => {
       downloadCsv(buildSessionCsvFilename(session), serializeSessionCsv(session));
@@ -231,8 +251,9 @@ function mountApp(root: HTMLElement): void {
       summaryModal.open(session);
       void sessionRepo
         .saveSession(session)
-        .then(() => {
+        .then(async () => {
           summaryModal.setSaveStatus('Saved locally');
+          await refreshHistoryAndTrends();
         })
         .catch(() => {
           summaryModal.setSaveStatus('Failed to save locally (export CSV to keep)', true);
@@ -257,15 +278,6 @@ function mountApp(root: HTMLElement): void {
     debugBtn.classList.toggle('is-active', isOpen);
   });
 
-  const historyPlaceholder = createPlaceholderView(
-    'Workout History',
-    'Saved rows and per-workout SVG charts will appear here after storage is wired in Phase 3.',
-  );
-  const trendsPlaceholder = createPlaceholderView(
-    'Trends',
-    'Over-time 500m Split, Watts, and Distance SVG charts will appear here in Phase 3.',
-  );
-
   const tabDefs: Array<{ id: AppTab; label: string }> = [
     { id: 'live', label: 'Live HUD' },
     { id: 'history', label: 'History' },
@@ -281,9 +293,11 @@ function mountApp(root: HTMLElement): void {
     if (tab === 'live') {
       viewContainer.replaceChildren(hudView.getElement());
     } else if (tab === 'history') {
-      viewContainer.replaceChildren(historyPlaceholder);
+      viewContainer.replaceChildren(historyView.getElement());
+      void refreshHistoryAndTrends();
     } else {
-      viewContainer.replaceChildren(trendsPlaceholder);
+      viewContainer.replaceChildren(trendsView.getElement());
+      void refreshHistoryAndTrends();
     }
   };
 
@@ -310,6 +324,7 @@ function mountApp(root: HTMLElement): void {
 
   selectTab('live');
   syncHeaderPills('disconnected');
+  void refreshHistoryAndTrends();
 
   shell.append(topBar, viewContainer, summaryModal.getElement());
   root.replaceChildren(shell);

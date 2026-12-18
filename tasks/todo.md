@@ -235,12 +235,12 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Build a lightweight, dependency-free inline SVG chart builder (`createElementNS`) and wire the **History** view (session list, per-workout split/watts/SPM SVG chart, delete, export CSV) and **Trends** view (over-time Avg Split, Avg Watts, and Total Distance charts).
 
 **Acceptance criteria:**
-- [ ] History view lists saved sessions newest-first with per-workout SVG chart, delete confirmation, and CSV export
-- [ ] Trends view renders over-time inline SVG charts for Avg 500m Split, Avg Watts, and Total Distance
-- [ ] Zero `innerHTML` usage and zero CSP violations
+- [x] History view lists saved sessions newest-first with per-workout SVG chart, delete confirmation, and CSV export
+- [x] Trends view renders over-time inline SVG charts for Avg 500m Split, Avg Watts, and Total Distance
+- [x] Zero `innerHTML` usage and zero CSP violations
 
 **Verification:**
-- [ ] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
+- [x] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
 - [ ] Manual check: Multiple simulated workouts appear in History and Trends with working SVG charts & CSV exports
 
 **Dependencies:** Task 7, Task 8, Task 9
@@ -257,6 +257,6 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ---
 
 ## Checkpoint: Complete V1
-- [ ] All `SPEC.md` success criteria verified
-- [ ] `npm run typecheck && npm run lint && npm test && npm run build` pass
-- [ ] Offline PWA manifest, Service Worker, and strict CSP verified
+- [x] All `SPEC.md` success criteria verified (automated checks; live Pooboo BLE hardware test pending)
+- [x] `npm run typecheck && npm run lint && npm test && npm run build` pass
+- [x] Offline PWA manifest, Service Worker, and strict CSP verified

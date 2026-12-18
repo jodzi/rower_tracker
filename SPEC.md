@@ -39,6 +39,8 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
     - Bit 11 (`0x0800`): Elapsed Time (`uint16`, seconds)
     - Bit 12 (`0x1000`): Remaining Time (`uint16`, seconds)
   - Guard all reads against truncated payloads (`DataView.byteLength` bounds check) and return explicit parse errors rather than throwing uncaught exceptions.
+- **Multipart Notification Merging (`RowerDataMerger`):**
+  - The Pooboo Dual Scull alternates multipart `0x2AD1` notifications (e.g., `0x0B00` with Stroke Rate, Stroke Count, Energy, HR, and Elapsed Time vs. `Bit 0 = 1` packets with Distance, Instantaneous Pace, and/or Power). `RowerDataMerger` merges incoming packets by preserving omitted (`undefined`) fields across alternating frames while immediately applying explicit `0` values and expiring stale instantaneous metrics (`strokeRateSpm`, `instantaneousPaceSec`, `instantaneousPowerWatts`) after 3 seconds without updates.
 - **Watts Calculation & Fallback:**
   - Use FTMS `instantaneousPower` (Bit 5) when present and `> 0`, tagging the reading as `native`.
   - If Bit 5 is absent or `0` while `instantaneousPace` is valid (`60 <= paceSeconds <= 600`), compute derived watts via the Concept2-standard power curve:
@@ -251,6 +253,6 @@ export function setMetricText(el: HTMLElement, value: string): void {
 
 ## Open Questions
 
-1. **Pooboo Dual Scull BLE Quirks (verify on first physical test):**
-   - Does the Pooboo advertise service `0x1826` in its initial BLE scan packet, or does it require the "Show all Bluetooth devices" fallback?
-   - Does the Pooboo populate FTMS Bit 5 (Instantaneous Power / Watts) natively, or will the app rely on the Concept2 split-to-watts fallback? *(The built-in BLE Debug Inspector will answer both immediately on first connection.)*
+1. **Pooboo Dual Scull BLE Quirks (first test findings):**
+   - **Verified:** Pooboo advertises `0x1826` directly (`Connect Rower` finds it without needing the fallback picker) and splits telemetry across alternating multipart `0x2AD1` notifications (including `0x0B00` for SPM/Stroke Count/Energy/HR/Elapsed Time), handled by `RowerDataMerger`.
+   - **Verify on next row:** Confirm from the updated multi-packet BLE Debug Inspector whether the Pooboo's other packet half populates FTMS Bit 5 (Instantaneous Power / Watts) natively or relies on the Concept2 split-to-watts fallback.

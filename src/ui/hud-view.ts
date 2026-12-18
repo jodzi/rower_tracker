@@ -68,6 +68,7 @@ export class HudView {
   private readonly debugHexEl: HTMLElement;
   private readonly debugFlagsEl: HTMLElement;
   private readonly debugFieldsEl: HTMLElement;
+  private readonly debugPacketsEl: HTMLElement;
   private readonly debugErrorEl: HTMLElement;
 
   private connectionStatus: ConnectionStatus = 'disconnected';
@@ -84,6 +85,7 @@ export class HudView {
   private confirmDiscard = false;
   private debugOpen = false;
   private packetCount = 0;
+  private recentPackets: string[] = [];
 
   constructor(private readonly handlers: HudHandlers) {
     this.root = createEl('section', 'hud-view');
@@ -147,15 +149,17 @@ export class HudView {
     this.debugSummaryEl = createEl('span', 'debug-summary', 'Packets: 0');
     debugHeader.append(debugTitle, this.debugSummaryEl);
 
-    this.debugHexEl = createEl('div', 'debug-line', 'Raw Hex: --');
-    this.debugFlagsEl = createEl('div', 'debug-line', 'Flags: --');
-    this.debugFieldsEl = createEl('div', 'debug-line', 'Fields: --');
+    this.debugHexEl = createEl('div', 'debug-line', 'Latest Raw Hex: --');
+    this.debugFlagsEl = createEl('div', 'debug-line', 'Latest Flags: --');
+    this.debugFieldsEl = createEl('div', 'debug-line', 'Merged Fields: --');
+    this.debugPacketsEl = createEl('div', 'debug-packets');
     this.debugErrorEl = createEl('div', 'debug-error hidden');
     this.debugPanelEl.append(
       debugHeader,
       this.debugHexEl,
       this.debugFlagsEl,
       this.debugFieldsEl,
+      this.debugPacketsEl,
       this.debugErrorEl,
     );
 
@@ -174,15 +178,17 @@ export class HudView {
   }
 
   /**
-   * Immediately updates live HUD tiles and BLE Debug Inspector from incoming
-   * FTMS packets, independently of workout recording state.
+   * Immediately updates live HUD tiles from merged FTMS telemetry and logs the
+   * latest raw packets in the BLE Debug Inspector, independently of recording state.
    */
-  updateLiveMetrics(reading: RowerData): void {
+  updateLiveMetrics(merged: RowerData, rawReading?: RowerData): void {
     this.packetCount += 1;
-    this.spmValueEl.textContent = formatSpm(reading.strokeRateSpm);
-    this.splitValueEl.textContent = formatSplit(reading.instantaneousPaceSec);
+    const raw = rawReading ?? merged;
 
-    const power = resolvePower(reading.instantaneousPowerWatts, reading.instantaneousPaceSec);
+    this.spmValueEl.textContent = formatSpm(merged.strokeRateSpm);
+    this.splitValueEl.textContent = formatSplit(merged.instantaneousPaceSec);
+
+    const power = resolvePower(merged.instantaneousPowerWatts, merged.instantaneousPaceSec);
     if (power.watts === null) {
       this.wattsValueEl.textContent = '--';
       this.wattsNoteEl.textContent = 'WATTS';
@@ -194,20 +200,28 @@ export class HudView {
       this.wattsNoteEl.textContent = 'WATTS';
     }
 
-    this.debugSummaryEl.textContent = `Packets: ${this.packetCount} | Flags: 0x${reading.flags
-      .toString(16)
-      .toUpperCase()
-      .padStart(4, '0')}`;
-    this.debugHexEl.textContent = `Raw Hex: ${reading.rawHex || '--'}`;
-    this.debugFlagsEl.textContent = `Flags: ${decodeFlags(reading.flags).join(', ')}`;
+    const flagsHex = `0x${raw.flags.toString(16).toUpperCase().padStart(4, '0')}`;
+    this.recentPackets.unshift(`${flagsHex}: ${raw.rawHex || '--'}`);
+    if (this.recentPackets.length > 4) {
+      this.recentPackets.length = 4;
+    }
+
+    this.debugSummaryEl.textContent = `Packets: ${this.packetCount} | Latest Flags: ${flagsHex}`;
+    this.debugHexEl.textContent = `Latest Raw Hex: ${raw.rawHex || '--'}`;
+    this.debugFlagsEl.textContent = `Latest Flags: ${decodeFlags(raw.flags).join(', ')}`;
     this.debugFieldsEl.textContent = [
-      `SPM=${reading.strokeRateSpm ?? '--'}`,
-      `Strokes=${reading.strokeCount ?? '--'}`,
-      `RawDist=${reading.totalDistanceMeters ?? '--'}m`,
-      `Pace=${reading.instantaneousPaceSec ?? '--'}s`,
-      `NativeW=${reading.instantaneousPowerWatts ?? '--'}`,
-      `Elapsed=${reading.elapsedTimeSec ?? '--'}s`,
+      `Merged: SPM=${merged.strokeRateSpm ?? '--'}`,
+      `Strokes=${merged.strokeCount ?? '--'}`,
+      `RawDist=${merged.totalDistanceMeters ?? '--'}m`,
+      `Pace=${merged.instantaneousPaceSec ?? '--'}s`,
+      `NativeW=${merged.instantaneousPowerWatts ?? '--'}`,
+      `Elapsed=${merged.elapsedTimeSec ?? '--'}s`,
     ].join(' | ');
+
+    const packetLines = this.recentPackets.map((entry, index) =>
+      createEl('div', 'debug-packet-row', `#${this.packetCount - index} ${entry}`),
+    );
+    this.debugPacketsEl.replaceChildren(...packetLines);
     this.debugErrorEl.classList.add('hidden');
   }
 
@@ -216,6 +230,8 @@ export class HudView {
     this.splitValueEl.textContent = '--:--';
     this.wattsValueEl.textContent = '--';
     this.wattsNoteEl.textContent = 'WATTS';
+    this.recentPackets = [];
+    this.debugPacketsEl.replaceChildren();
   }
 
   recordParseError(error: string, rawHex: string): void {

@@ -207,3 +207,81 @@ export function parseRowerData(view: DataView): ParseResult {
     return { ok: false, error: message, rawHex };
   }
 }
+
+export interface RowerDataMergerOptions {
+  staleTimeoutMs?: number;
+}
+
+type InstantaneousField = 'strokeRateSpm' | 'instantaneousPaceSec' | 'instantaneousPowerWatts';
+
+const INSTANTANEOUS_FIELDS: readonly InstantaneousField[] = [
+  'strokeRateSpm',
+  'instantaneousPaceSec',
+  'instantaneousPowerWatts',
+];
+
+const OPTIONAL_FIELDS: ReadonlyArray<Exclude<keyof RowerData, 'flags' | 'rawHex'>> = [
+  'strokeRateSpm',
+  'strokeCount',
+  'averageStrokeRateSpm',
+  'totalDistanceMeters',
+  'instantaneousPaceSec',
+  'averagePaceSec',
+  'instantaneousPowerWatts',
+  'averagePowerWatts',
+  'resistanceLevel',
+  'expendedEnergy',
+  'heartRateBpm',
+  'metabolicEquivalent',
+  'elapsedTimeSec',
+  'remainingTimeSec',
+];
+
+const DEFAULT_MERGER_STALE_TIMEOUT_MS = 3_000;
+
+/**
+ * Merges multipart FTMS 0x2AD1 notifications (common on BLE 4.0 rowers like
+ * the Pooboo Dual Scull that split SPM/Energy and Distance/Pace/Power across
+ * alternating packets) while expiring stale instantaneous metrics.
+ */
+export class RowerDataMerger {
+  private readonly staleTimeoutMs: number;
+  private cached: Partial<Omit<RowerData, 'flags' | 'rawHex'>> = {};
+  private instantaneousSeenAt: Partial<Record<InstantaneousField, number>> = {};
+
+  constructor(options: RowerDataMergerOptions = {}) {
+    this.staleTimeoutMs = options.staleTimeoutMs ?? DEFAULT_MERGER_STALE_TIMEOUT_MS;
+  }
+
+  merge(reading: RowerData, nowMs: number): RowerData {
+    for (const key of OPTIONAL_FIELDS) {
+      const value = reading[key];
+      if (value !== undefined) {
+        (this.cached as Record<string, unknown>)[key] = value;
+      }
+    }
+
+    for (const key of INSTANTANEOUS_FIELDS) {
+      if (reading[key] !== undefined) {
+        this.instantaneousSeenAt[key] = nowMs;
+      } else {
+        const seenAt = this.instantaneousSeenAt[key];
+        if (seenAt !== undefined && nowMs - seenAt > this.staleTimeoutMs) {
+          delete this.cached[key];
+          delete this.instantaneousSeenAt[key];
+        }
+      }
+    }
+
+    return {
+      ...this.cached,
+      flags: reading.flags,
+      rawHex: reading.rawHex,
+    };
+  }
+
+  reset(): void {
+    this.cached = {};
+    this.instantaneousSeenAt = {};
+  }
+}

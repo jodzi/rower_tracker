@@ -1,4 +1,5 @@
 import { BleClient, type ConnectionStatus, type TelemetrySource } from './ble/ble-client';
+import { RowerDataMerger, type RowerData } from './ble/ftms-parser';
 import { MockRower } from './ble/mock-rower';
 import { SessionRecorder } from './session/recorder';
 import {
@@ -80,6 +81,7 @@ function registerServiceWorker(): void {
 
 function mountApp(root: HTMLElement): void {
   const recorder = new SessionRecorder({ autoStart: true, inactivityTimeoutMs: 5_000 });
+  const dataMerger = new RowerDataMerger();
   const sessionRepo = new SessionRepository();
   const wakeLock = new WakeLockController();
 
@@ -143,14 +145,19 @@ function mountApp(root: HTMLElement): void {
       } else if (status === 'disconnected' || status === 'reconnecting') {
         recorder.onDisconnect(Date.now());
       }
+      if (status === 'disconnected' || status === 'connecting') {
+        dataMerger.reset();
+      }
       hudView.updateConnection(status, deviceName, errorMessage);
       hudView.updateRecorder(recorder.getSnapshot());
       syncHeaderPills(status);
     },
-    onReading: (reading: Parameters<HudView['updateLiveMetrics']>[0]): void => {
+    onReading: (rawReading: RowerData): void => {
+      const nowMs = Date.now();
+      const merged = dataMerger.merge(rawReading, nowMs);
       // Invariant: Live HUD always updates immediately, independent of recorder state.
-      hudView.updateLiveMetrics(reading);
-      recorder.onTelemetry(reading, Date.now());
+      hudView.updateLiveMetrics(merged, rawReading);
+      recorder.onTelemetry(merged, nowMs);
       hudView.updateRecorder(recorder.getSnapshot());
       syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
     },

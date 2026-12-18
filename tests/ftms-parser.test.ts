@@ -6,6 +6,7 @@ import {
   FTMS_ROWER_DATA_UUID,
   FTMS_SERVICE_UUID,
   parseRowerData,
+  RowerDataMerger,
 } from '../src/ble/ftms-parser';
 
 function toDataView(bytes: number[]): DataView {
@@ -222,5 +223,174 @@ describe('parseRowerData', () => {
     // Bit 8 (Expended Energy, 5 bytes) with Bit 0 = 1, only 4 trailing bytes
     const shortEnergy = parseRowerData(toDataView([0x01, 0x01, 0x01, 0x02, 0x03, 0x04]));
     expect(shortEnergy.ok).toBe(false);
+  });
+
+  it('decodes captured Pooboo Dual Scull packet 00 0B 00 10 00 03 00 00 00 00 00 27 00', () => {
+    const view = toDataView([
+      0x00, 0x0b, // flags = 0x0B00 (Bit 0=0, Bit 8=Energy, Bit 9=HR, Bit 11=Elapsed)
+      0x00,       // strokeRate = 0.0 SPM
+      0x10, 0x00, // strokeCount = 16
+      0x03, 0x00, // totalEnergy = 3 kcal
+      0x00, 0x00, // energyPerHour = 0 kcal
+      0x00,       // energyPerMinute = 0 kcal
+      0x00,       // heartRateBpm = 0
+      0x27, 0x00, // elapsedTimeSec = 39 s
+    ]);
+
+    const result = parseRowerData(view);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.data.flags).toBe(0x0b00);
+    expect(result.data.strokeRateSpm).toBe(0);
+    expect(result.data.strokeCount).toBe(16);
+    expect(result.data.expendedEnergy).toEqual({
+      totalKcal: 3,
+      perHourKcal: 0,
+      perMinuteKcal: 0,
+    });
+    expect(result.data.heartRateBpm).toBe(0);
+    expect(result.data.elapsedTimeSec).toBe(39);
+    expect(result.data.totalDistanceMeters).toBeUndefined();
+    expect(result.data.instantaneousPaceSec).toBeUndefined();
+    expect(result.data.instantaneousPowerWatts).toBeUndefined();
+  });
+});
+
+describe('RowerDataMerger', () => {
+  it('merges alternating Bit 0 = 1 (Distance/Pace/Power) and Bit 0 = 0 (SPM/Strokes/Energy/Elapsed) packets', () => {
+    const merger = new RowerDataMerger({ staleTimeoutMs: 3_000 });
+
+    // Packet A: Bit 0 = 1 | Distance (Bit 2) | Pace (Bit 3) | Power (Bit 5) -> flags = 0x002D
+    const packetA = parseRowerData(
+      toDataView([
+        0x2d, 0x00,
+        0xf4, 0x01, 0x00, // distance = 500 m
+        0x78, 0x00,       // pace = 120 s/500m
+        0xcb, 0x00,       // power = 203 W
+      ]),
+    );
+    expect(packetA.ok).toBe(true);
+    if (!packetA.ok) return;
+
+    const mergedA = merger.merge(packetA.data, 1_000);
+    expect(mergedA.totalDistanceMeters).toBe(500);
+    expect(mergedA.instantaneousPaceSec).toBe(120);
+    expect(mergedA.instantaneousPowerWatts).toBe(203);
+
+    // Packet B: Pooboo 0x0B00 (SPM=25, strokes=16, energy=3, hr=0, elapsed=39s)
+    const packetB = parseRowerData(
+      toDataView([
+        0x00, 0x0b,
+        50,         // 25.0 SPM
+        0x10, 0x00, // 16 strokes
+        0x03, 0x00, 0x00, 0x00, 0x00,
+        0x00,
+        0x27, 0x00,
+      ]),
+    );
+    expect(packetB.ok).toBe(true);
+    if (!packetB.ok) return;
+
+    const mergedB = merger.merge(packetB.data, 1_250);
+    expect(mergedB.flags).toBe(0x0b00);
+    expect(mergedB.strokeRateSpm).toBe(25);
+    expect(mergedB.strokeCount).toBe(16);
+    expect(mergedB.elapsedTimeSec).toBe(39);
+    // Preserved from Packet A!
+    expect(mergedB.totalDistanceMeters).toBe(500);
+    expect(mergedB.instantaneousPaceSec).toBe(120);
+    expect(mergedB.instantaneousPowerWatts).toBe(203);
+  });
+
+  it('overwrites prior non-zero values immediately when a packet explicitly reports 0', () => {
+    const merger = new RowerDataMerger();
+    merger.merge(
+      {
+        flags: 0x002d,
+        rawHex: '2D 00',
+        totalDistanceMeters: 200,
+        instantaneousPaceSec: 120,
+        instantaneousPowerWatts: 203,
+      },
+      1_000,
+    );
+
+    const stopped = merger.merge(
+      {
+        flags: 0x002d,
+        rawHex: '2D 00',
+        totalDistanceMeters: 200,
+        instantaneousPaceSec: 0,
+        instantaneousPowerWatts: 0,
+      },
+      1_500,
+    );
+
+    expect(stopped.instantaneousPaceSec).toBe(0);
+    expect(stopped.instantaneousPowerWatts).toBe(0);
+  });
+
+  it('expires stale instantaneous fields after staleTimeoutMs while keeping cumulative counters', () => {
+    const merger = new RowerDataMerger({ staleTimeoutMs: 3_000 });
+
+    merger.merge(
+      {
+        flags: 0x002d,
+        rawHex: '2D 00',
+        totalDistanceMeters: 500,
+        instantaneousPaceSec: 120,
+        instantaneousPowerWatts: 203,
+      },
+      1_000,
+    );
+
+    // At t=4001 (> 3000ms since Packet A), Packet B arrives without pace/power
+    const merged = merger.merge(
+      {
+        flags: 0x0b00,
+        rawHex: '00 0B',
+        strokeRateSpm: 24,
+        strokeCount: 20,
+      },
+      4_001,
+    );
+
+    expect(merged.strokeRateSpm).toBe(24);
+    expect(merged.strokeCount).toBe(20);
+    expect(merged.totalDistanceMeters).toBe(500);
+    expect(merged.instantaneousPaceSec).toBeUndefined();
+    expect(merged.instantaneousPowerWatts).toBeUndefined();
+  });
+
+  it('clears all cached fields on reset()', () => {
+    const merger = new RowerDataMerger();
+    merger.merge(
+      {
+        flags: 0x002d,
+        rawHex: '2D 00',
+        totalDistanceMeters: 500,
+        instantaneousPaceSec: 120,
+        instantaneousPowerWatts: 203,
+      },
+      1_000,
+    );
+
+    merger.reset();
+
+    const afterReset = merger.merge(
+      {
+        flags: 0x0b00,
+        rawHex: '00 0B',
+        strokeRateSpm: 22,
+        strokeCount: 1,
+      },
+      1_500,
+    );
+
+    expect(afterReset.totalDistanceMeters).toBeUndefined();
+    expect(afterReset.instantaneousPaceSec).toBeUndefined();
+    expect(afterReset.instantaneousPowerWatts).toBeUndefined();
+    expect(afterReset.strokeRateSpm).toBe(22);
   });
 });

@@ -31,9 +31,10 @@ npm run preview    # Preview production bundle
 
 ## Critical Domain & Security Rules
 
-1. **FTMS `0x2AD1` Bit 0 (`More Data`) is INVERTED:**
+1. **FTMS `0x2AD1` Bit 0 (`More Data`) is INVERTED & Multipart Merging:**
    - When `flags & 0x0001 === 0`, `Stroke Rate` (`uint8`, `0.5` SPM units) and `Stroke Count` (`uint16`) **ARE present**.
    - When `flags & 0x0001 === 1`, those two fields are **omitted**.
+   - The Pooboo Dual Scull emits alternating multipart `0x2AD1` notifications (e.g., `0x0B00` for SPM/strokes/energy/elapsed vs. `Bit 0 = 1` for distance/pace/power); always pass raw packets through `RowerDataMerger` before updating the HUD or recorder.
    - Always bounds-check `DataView.byteLength` before reading any field.
 2. **Distance Deltas:** Compute session distance from positive deltas of reported `totalDistance` so mid-session rower console resets do not corrupt totals.
 3. **Watts Fallback:** Use native FTMS Instantaneous Power (Bit 5) when present and `> 0`; otherwise derive from valid 500m split (`60–600s`) using `Math.round(2.80 / Math.pow(paceSeconds / 500, 3))` and mark as derived.

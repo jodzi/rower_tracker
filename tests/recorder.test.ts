@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RowerData } from '../src/ble/ftms-parser';
+import { RowerDataMerger, type RowerData } from '../src/ble/ftms-parser';
 import { SessionRecorder } from '../src/session/recorder';
 
 function makePacket(overrides: Partial<RowerData> = {}): RowerData {
@@ -264,5 +264,49 @@ describe('SessionRecorder', () => {
 
     recorder.reset(false);
     expect(recorder.getSnapshot().state).toBe('disconnected');
+  });
+
+  it('records complete 1 Hz samples without double counting when alternating multipart packets pass through RowerDataMerger', () => {
+    const merger = new RowerDataMerger();
+    const recorder = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    recorder.onConnect();
+
+    const emit = (raw: RowerData, nowMs: number): void => {
+      recorder.onTelemetry(merger.merge(raw, nowMs), nowMs);
+    };
+
+    // t=1000 Packet A (Bit 0=1): dist=100, pace=120, power=203
+    emit({ flags: 0x002d, rawHex: '2D 00', totalDistanceMeters: 100, instantaneousPaceSec: 120, instantaneousPowerWatts: 203 }, 1_000);
+    // t=1200 Packet B (0x0B00): spm=24, strokes=10 -> triggers auto-start
+    emit({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 24, strokeCount: 10, elapsedTimeSec: 10 }, 1_200);
+
+    // t=2000 Packet A: dist=105 (+5m)
+    emit({ flags: 0x002d, rawHex: '2D 00', totalDistanceMeters: 105, instantaneousPaceSec: 120, instantaneousPowerWatts: 203 }, 2_000);
+    // t=2200 Packet B: spm=24, strokes=11 (+1 stroke)
+    emit({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 24, strokeCount: 11, elapsedTimeSec: 11 }, 2_200);
+
+    // t=3200 Packet A: dist=110 (+5m)
+    emit({ flags: 0x002d, rawHex: '2D 00', totalDistanceMeters: 110, instantaneousPaceSec: 118, instantaneousPowerWatts: 213 }, 3_200);
+    // t=3400 Packet B: spm=26, strokes=12 (+1 stroke)
+    emit({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 26, strokeCount: 12, elapsedTimeSec: 12 }, 3_400);
+
+    const session = recorder.finish(3_400);
+    expect(session.totalDistanceMeters).toBe(10);
+    expect(session.totalStrokes).toBe(2);
+    expect(session.samples).toHaveLength(3);
+    for (const sample of session.samples) {
+      expect(sample.spm).not.toBeNull();
+      expect(sample.splitSec).not.toBeNull();
+      expect(sample.watts).not.toBeNull();
+    }
+
+    // Verify 5s auto-pause still works when both halves report 0
+    const merger2 = new RowerDataMerger();
+    const rec2 = new SessionRecorder({ inactivityTimeoutMs: 5_000 });
+    rec2.onConnect();
+    rec2.onTelemetry(merger2.merge({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 24, strokeCount: 1 }, 1_000), 1_000);
+    expect(rec2.getSnapshot().state).toBe('recording');
+    rec2.onTelemetry(merger2.merge({ flags: 0x0b00, rawHex: '00 0B', strokeRateSpm: 0, strokeCount: 1 }, 6_000), 6_000);
+    expect(rec2.getSnapshot().state).toBe('paused');
   });
 });

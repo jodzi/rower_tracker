@@ -1,0 +1,19 @@
+{
+  "name": "Rower Tracker",
+  "short_name": "Rower",
+  "description": "Landscape-first Web Bluetooth FTMS rowing HUD and local workout tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

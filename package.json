@@ -1,0 +1,26 @@
+{
+  "name": "rower-tracker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/web-bluetooth": "^0.0.21",
+    "eslint": "^9.39.0",
+    "fake-indexeddb": "^6.2.5",
+    "globals": "^16.5.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.50.0",
+    "vite": "^6.4.1",
+    "vitest": "^3.2.4"
+  }
+}

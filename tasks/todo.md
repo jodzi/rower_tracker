@@ -212,11 +212,11 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 **Description:** Build the post-workout summary modal displaying **Total Distance (m)** as the hero number (for Garmin Connect entry), duration, avg split, avg watts, avg SPM, total strokes, optional note input, Save/Export CSV actions, and wire it into `Finish & Save`.
 
 **Acceptance criteria:**
-- [ ] Tapping `Finish & Save` opens the summary with prominent Total Distance (m) and persists to IndexedDB
-- [ ] User can edit/save an optional note and export the finished workout as CSV
+- [x] Tapping `Finish & Save` opens the summary with prominent Total Distance (m) and persists to IndexedDB
+- [x] User can edit/save an optional note and export the finished workout as CSV
 
 **Verification:**
-- [ ] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
+- [x] Checks pass: `npm run typecheck && npm run lint && npm test && npm run build`
 - [ ] Manual check: Complete simulated row → Finish & Save → reload page → session persists
 
 **Dependencies:** Task 6, Task 7, Task 8

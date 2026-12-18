@@ -1,7 +1,10 @@
 import { BleClient, type ConnectionStatus, type TelemetrySource } from './ble/ble-client';
 import { MockRower } from './ble/mock-rower';
 import { SessionRecorder } from './session/recorder';
+import { buildSessionCsvFilename, downloadCsv, serializeSessionCsv } from './storage/csv';
+import { SessionRepository } from './storage/db';
 import { HudView } from './ui/hud-view';
+import { SummaryModal } from './ui/summary-modal';
 
 type AppTab = 'live' | 'history' | 'trends';
 
@@ -86,6 +89,7 @@ function createPlaceholderView(title: string, copy: string): HTMLElement {
 
 function mountApp(root: HTMLElement): void {
   const recorder = new SessionRecorder({ autoStart: true, inactivityTimeoutMs: 5_000 });
+  const sessionRepo = new SessionRepository();
   const wakeLock = new WakeLockController();
 
   const shell = document.createElement('div');
@@ -167,6 +171,22 @@ function mountApp(root: HTMLElement): void {
   const bleClient = new BleClient(telemetryCallbacks);
   const mockRower = new MockRower(telemetryCallbacks, { intervalMs: 1_000, includeNativePower: true });
 
+  const summaryModal = new SummaryModal({
+    onSaveNote: async (sessionId, note) => {
+      await sessionRepo.updateSessionNote(sessionId, note);
+    },
+    onExportCsv: (session) => {
+      downloadCsv(buildSessionCsvFilename(session), serializeSessionCsv(session));
+    },
+    onClose: () => {
+      summaryModal.close();
+      const isConnected = activeSource?.getStatus() === 'connected';
+      recorder.reset(isConnected);
+      hudView.updateRecorder(recorder.getSnapshot());
+      syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+    },
+  });
+
   const hudView = new HudView({
     onConnect: (acceptAllDevices) => {
       activeSource = bleClient;
@@ -208,6 +228,15 @@ function mountApp(root: HTMLElement): void {
       const session = recorder.finish(Date.now());
       hudView.updateRecorder(recorder.getSnapshot(), session);
       syncHeaderPills(activeSource?.getStatus() ?? 'disconnected');
+      summaryModal.open(session);
+      void sessionRepo
+        .saveSession(session)
+        .then(() => {
+          summaryModal.setSaveStatus('Saved locally');
+        })
+        .catch(() => {
+          summaryModal.setSaveStatus('Failed to save locally (export CSV to keep)', true);
+        });
     },
     onDiscard: () => {
       const isConnected = activeSource?.getStatus() === 'connected';
@@ -282,7 +311,7 @@ function mountApp(root: HTMLElement): void {
   selectTab('live');
   syncHeaderPills('disconnected');
 
-  shell.append(topBar, viewContainer);
+  shell.append(topBar, viewContainer, summaryModal.getElement());
   root.replaceChildren(shell);
 }
 

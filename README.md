@@ -8,10 +8,10 @@ A lightweight, ad-free, 100% client-side, landscape-first **Web Bluetooth PWA** 
 
 ## Features
 
-- **Glanceable Landscape HUD:** High-contrast OLED dark display centered on **Stroke Rate (SPM)** and **500m Split (`M:SS`)**, with **Watts** third plus **Elapsed Time** and **Distance (m)**.
+- **Glanceable Dual-Orientation HUD:** Landscape-first OLED dark display with a dedicated portrait layout, centered on **Stroke Rate (SPM)** and **500m Split (`M:SS`)**, with **Watts** third plus **Elapsed Time** and **Distance (m)**.
 - **FTMS `0x2AD1` Multipart Merging:** Decodes inverted Bit 0 (`More Data`), merges alternating BLE 4.0 notification halves (`0x0B00` SPM/Strokes/Energy/Elapsed + `Bit 0 = 1` Distance/Pace/Power), tracks positive distance deltas across console resets, and supports a Concept2 split-to-watts fallback when native power is absent.
 - **Hands-Free Session Lifecycle:** Live telemetry updates the HUD immediately on connect, independently of the session recorder (`ready` → `recording` → `paused` → `finished`). Auto-starts on first stroke, auto-pauses after 5 seconds of rest, and resumes automatically on the next stroke.
-- **Wake Lock, Fullscreen & Offline PWA:** Keeps the screen awake during workouts, provides a one-tap **Fullscreen** toggle, installs as a fullscreen Android PWA (`192×192` & `512×512` icons), and works offline via a network-first navigation Service Worker (`sw.js`).
+- **Wake Lock, Fullscreen & Offline PWA:** Keeps the screen awake during workouts, provides a one-tap **Fullscreen** toggle, installs as a fullscreen Android PWA (`192×192` & `512×512` icons), and works offline via a network-first navigation and manifest Service Worker (`sw.js`).
 - **Local History, Trends & CSV Export:** Stores sessions locally in IndexedDB with a post-workout summary highlighting **Total Distance (m)** (for quick entry into Garmin Connect), per-workout and over-time inline SVG charts, and single-session or multi-session CSV exports.
 - **Built-in Simulator & BLE Debug Inspector:** Test end-to-end on desktop without hardware via **Simulate Rower**, and inspect live raw hex packets and decoded FTMS flags with **BLE Debug**.
 
@@ -59,7 +59,7 @@ src/
   ble/        # FTMS 0x2AD1 parser & RowerDataMerger, Web Bluetooth client, Mock Rower
   session/    # Decoupled SessionRecorder state machine, Concept2 watts & split math
   storage/    # IndexedDB SessionRepository, sanitized CSV exporter
-  ui/         # Landscape HUD, Summary Modal, History, Trends, inline SVG charts
+  ui/         # Dual-orientation HUD, Summary Modal, History, Trends, inline SVG charts
 tests/        # Vitest unit tests for parser, merger, metrics, recorder, db, csv
 ```
 

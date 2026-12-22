@@ -10,7 +10,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 - After finishing a row, the user manually enters total workout distance into Garmin Connect.
 
 ### Primary & Secondary Goals
-1. **Primary — Glanceable Live Landscape HUD:** High-contrast, landscape-first live display showing big **Stroke Rate (SPM)** and **500m Split (`M:SS`)**, **Watts (`W`)** as a prominent third metric (for relative workout-to-workout comparison; native FTMS power with Concept2 formula fallback), plus **Elapsed Time** and **Total Distance (m)**.
+1. **Primary — Glanceable Live Dual-Orientation HUD:** High-contrast, landscape-first live display (with a dedicated portrait layout) showing big **Stroke Rate (SPM)** and **500m Split (`M:SS`)**, **Watts (`W`)** as a prominent third metric (for relative workout-to-workout comparison; native FTMS power with Concept2 formula fallback), plus **Elapsed Time** and **Total Distance (m)**.
 2. **Secondary — Local History, Trends & Export:** Automatic local storage in IndexedDB, a post-workout summary highlighting **Total Distance (m)** for easy Garmin Connect entry, a **History & Trends** view (session list, per-workout chart, and over-time trends), and sanitized **CSV export**.
 
 ---
@@ -53,7 +53,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 
 ### 2. Live Dual-Orientation HUD (Landscape-First)
 - **Orientation & Layout:**
-  - Dual orientation (`"orientation": "any"` in `manifest.webmanifest`) with a dark high-contrast OLED athletic-instrument palette (`#000000` canvas, `#0b0e14` surfaces, semantic top accent bars: amber SPM, cyan 500m Split, emerald Watts, crisp tabular numerals `font-variant-numeric: tabular-nums`).
+  - Dual orientation (`orientation` omitted in `manifest.webmanifest` to follow OS/user rotation settings) with a dark high-contrast OLED athletic-instrument palette (`#000000` canvas, `#0b0e14` surfaces, semantic top accent bars: amber SPM, cyan 500m Split, emerald Watts, crisp tabular numerals `font-variant-numeric: tabular-nums`).
   - **Landscape Layout:** 3-column hero row (`SPM`, `500m Split`, `Watts`), 3-column secondary row (`Elapsed Time`, `Distance (m)`, action controls), and a **bottom navigation/status bar** clearing the rower's phone-holder lip.
   - **Portrait Layout:** Top navigation/status bar, full-width `500m Split` hero, 2-column `SPM` + `Watts`, 2-column `Elapsed Time` + `Distance (m)`, and full-width thumb-friendly action controls at the bottom.
   - Touch targets for interactive buttons at least `48×48px` for sweaty-finger usability.
@@ -93,7 +93,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 ## Tech Stack & Hosting
 
 - **Build & Language:** Vite + TypeScript (`strict: true`), vanilla DOM + CSS + inline SVG (zero heavy frontend frameworks, minimal npm dependencies to minimize supply-chain surface).
-- **PWA:** `manifest.webmanifest` (`display: "standalone"`, `orientation: "landscape"`) + Service Worker (`sw.js` or `vite-plugin-pwa` minimal config) caching static assets for offline use.
+- **PWA:** `manifest.webmanifest` (`display: "fullscreen"`, `display_override: ["fullscreen", "standalone"]`, `orientation` omitted to follow OS/user rotation settings) + Service Worker (`sw.js`) using network-first caching for navigation/HTML and the manifest, and cache-first for static assets.
 - **Storage:** Native browser IndexedDB (via tiny typed wrapper; no heavy ORM).
 - **Testing:** Vitest + `@vitest/coverage-v8` (or built-in coverage) in Node/jsdom environment.
 - **Hosting:** Static HTTPS deployment via **GitHub Pages** (`https://<user>.github.io/rower_tracker/`, Vite `base: '/rower_tracker/'`, automated GitHub Actions deployment, strict CSP enforced via `<meta>` tag).
@@ -138,11 +138,12 @@ npm run preview
 ```text
 index.html                  # App shell, strict CSP <meta>, manifest link
 public/
-  manifest.webmanifest      # PWA metadata (standalone, landscape)
+  manifest.webmanifest      # PWA metadata (fullscreen, dual orientation)
+  sw.js                     # Offline Service Worker (network-first HTML/manifest)
   icons/                    # App icons (192x192, 512x512)
 src/
   main.ts                   # Entry point, navigation, Wake Lock, SW registration
-  styles/                   # Landscape HUD, dark theme, responsive layout CSS
+  styles/                   # Dual-orientation HUD, dark theme, responsive layout CSS
   ble/
     ftms-parser.ts          # Pure FTMS 0x2AD1 DataView decoder + hex formatter
     ble-client.ts           # Web Bluetooth GATT 0x1826/0x2AD1 client & reconnect
@@ -154,7 +155,7 @@ src/
     db.ts                   # Typed IndexedDB repository for workout sessions
     csv.ts                  # Sanitized CSV serializer & browser download helper
   ui/
-    hud-view.ts             # Live landscape HUD + BLE Debug Inspector
+    hud-view.ts             # Live dual-orientation HUD + BLE Debug Inspector
     summary-modal.ts        # Post-workout summary (hero Total Distance for Garmin)
     history-view.ts         # Session list + per-workout detail & SVG chart
     trends-view.ts          # Over-time inline SVG trend charts
@@ -229,7 +230,7 @@ export function setMetricText(el: HTMLElement, value: string): void {
 
 ## Success Criteria
 
-1. Connects to the Pooboo Dual Scull on Pixel 7 Pro Chrome via Web Bluetooth (`0x1826` / `0x2AD1`) or via the "Show all Bluetooth devices" fallback, and renders live **SPM**, **500m Split**, **Watts**, **Elapsed Time**, and **Distance (m)** in a dark landscape HUD.
+1. Connects to the Pooboo Dual Scull on Pixel 7 Pro Chrome via Web Bluetooth (`0x1826` / `0x2AD1`) or via the "Show all Bluetooth devices" fallback, and renders live **SPM**, **500m Split**, **Watts**, **Elapsed Time**, and **Distance (m)** in a dark dual-orientation HUD.
 2. Screen Wake Lock keeps the Pixel 7 Pro screen awake throughout the workout without timing out.
 3. Hands-free session lifecycle auto-starts on first stroke, auto-pauses within ~5s of stopping, resumes cleanly on next stroke, and preserves elapsed distance across brief BLE disconnects or rower counter resets.
 4. Finishing a workout shows a clear **Total Distance (m)** summary, saves the session locally in IndexedDB, and persists offline across reloads/PWA launches.

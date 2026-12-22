@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rower-tracker-v2';
+const CACHE_NAME = 'rower-tracker-v3';
 const APP_SHELL_URLS = [
   './',
   './manifest.webmanifest',
@@ -9,7 +9,16 @@ const APP_SHELL_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_URLS)).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll(
+          APP_SHELL_URLS.map((url) =>
+            url === './' || url.endsWith('.webmanifest') ? new Request(url, { cache: 'reload' }) : url,
+          ),
+        ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -22,11 +31,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function isNavigationRequest(request, url) {
+function isNetworkFirstRequest(request, url) {
   return (
     request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
-    url.pathname.endsWith('.html')
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.webmanifest')
   );
 }
 
@@ -41,7 +51,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (isNavigationRequest(request, url)) {
+  if (isNetworkFirstRequest(request, url)) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -51,9 +61,19 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() =>
-          caches.match(request).then((cached) => cached || caches.match('./') || Response.error()),
-        ),
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) {
+            return cached;
+          }
+          if (request.mode === 'navigate') {
+            const shell = await caches.match('./');
+            if (shell) {
+              return shell;
+            }
+          }
+          return Response.error();
+        }),
     );
     return;
   }

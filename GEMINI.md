@@ -1,6 +1,6 @@
 # GEMINI.md — Rower Tracker PWA
 
-This repository contains a lightweight, 100% client-side, landscape-first Web Bluetooth PWA for **Pixel 7 Pro (Chrome)** that connects to a **Pooboo Dual Scull** rowing machine (`0x1826` FTMS / `0x2AD1` Rower Data).
+This repository contains a lightweight, 100% client-side, dual-orientation (landscape-first) Web Bluetooth PWA for **Pixel 7 Pro (Chrome)** that connects to a **Pooboo Dual Scull** rowing machine (`0x1826` FTMS / `0x2AD1` Rower Data).
 
 See [SPEC.md](./SPEC.md) for the complete product and technical specification (source of truth).
 
@@ -41,11 +41,15 @@ npm run preview    # Preview production bundle
 4. **Strict CSP & Zero Network:** Never add external CDNs, analytics, ads, or outbound `fetch`/WebSocket calls (`connect-src 'none'`).
 5. **No `innerHTML` with dynamic data:** Always use `document.createElement` and `textContent` (or safe SVG element creation via `createElementNS`).
 6. **CSV Formula-Injection Escaping:** Prefix exported cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` with `'`.
+7. **PWA Manifest & Service Worker:**
+   - Omit `"orientation"` in `public/manifest.webmanifest` so installed Android WebAPKs follow OS/user rotation settings (`android:screenOrientation="user"`).
+   - Keep `.webmanifest` network-first in `public/sw.js` and bump `CACHE_NAME` whenever `sw.js` caching behavior or precached shell assets change.
+   - Installed Android WebAPKs bake manifest properties at install time; changes like `orientation` require uninstalling and reinstalling the PWA (without clearing Chrome site storage) to take effect.
 
 ---
 
 ## Boundaries
 
-- **Always:** Run `npm run typecheck`, `npm test`, and `npm run build` before finishing code changes; keep `SPEC.md` aligned with implementation changes.
+- **Always:** Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` before finishing code changes; keep `SPEC.md` aligned with implementation changes.
 - **Ask First:** Adding npm runtime dependencies, bumping IndexedDB schema versions, modifying CSP/deployment targets.
 - **Never:** Commit secrets, disable failing tests, relax CSP, or introduce external runtime dependencies unnecessarily.

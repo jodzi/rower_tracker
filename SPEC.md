@@ -49,7 +49,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 - **Pace-Integrated Distance (with Raw Delta Fallback):**
   - The Pooboo Dual Scull's raw `totalDistance` counter ticks in coarse 10m jumps and under-reports ~35% relative to its own `instantaneousPace`. By default (`distanceMode: 'pace'`), `SessionRecorder` integrates distance smoothly from `(500 / instantaneousPaceSec) * dtSec` (clamped `dtSec <= 5s`, paused gaps excluded), matching Kinomap and keeping live split, session average split, and Garmin Connect consistent. When valid pace (`60–600s`) is unavailable (or `distanceMode: 'raw'`), it falls back to positive deltas of `totalDistance` so mid-session console resets do not corrupt totals.
 - **BLE Debug Inspector:**
-  - Collapsible drawer/panel accessible from the top bar displaying the latest raw hex packet, decoded flag bits, and parsed fields so any Pooboo firmware quirks can be diagnosed directly on the Pixel 7 Pro.
+  - Collapsible drawer/panel accessible from the navigation/status bar displaying the latest raw hex packet, decoded flag bits, and parsed fields so any Pooboo firmware quirks can be diagnosed directly on the Pixel 7 Pro.
 
 ### 2. Live Dual-Orientation HUD (Landscape-First)
 - **Orientation & Layout:**
@@ -79,7 +79,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 - **Local Persistence (IndexedDB):**
   - Store completed sessions locally in IndexedDB (`rower-tracker-db`), including summary stats and the 1 Hz sample array. Zero backend or external sync.
 - **History & Trends Views:**
-  - **History:** Reverse-chronological list of saved workouts (date/time, distance, duration, avg split, avg watts). Tapping a row opens a detail view with an inline SVG multi-series chart (500m Split, Watts, SPM over time), Delete (with confirmation), and Export CSV.
+  - **History:** Reverse-chronological list of saved workouts (date/time, distance, duration, avg split, avg watts). Tapping a row opens a detail view with inline workout note editing, per-workout inline SVG charts (500m Split, Watts, SPM over time with avg and Best/Max labels), Delete (with confirmation), and Export CSV.
   - **Trends:** Lightweight inline SVG trend charts showing **Avg 500m Split**, **Avg Watts**, and **Total Distance** across saved sessions over time.
 - **CSV Export:**
   - Export either a single session's 1 Hz time-series CSV or an all-sessions summary CSV.
@@ -95,7 +95,7 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 - **Build & Language:** Vite + TypeScript (`strict: true`), vanilla DOM + CSS + inline SVG (zero heavy frontend frameworks, minimal npm dependencies to minimize supply-chain surface).
 - **PWA:** `manifest.webmanifest` (`display: "fullscreen"`, `display_override: ["fullscreen", "standalone"]`, `orientation` omitted to follow OS/user rotation settings) + Service Worker (`sw.js`) using network-first caching for navigation/HTML and the manifest, and cache-first for static assets.
 - **Storage:** Native browser IndexedDB (via tiny typed wrapper; no heavy ORM).
-- **Testing:** Vitest + `@vitest/coverage-v8` (or built-in coverage) in Node/jsdom environment.
+- **Testing:** Vitest in Node environment (with `fake-indexeddb` for IndexedDB repository tests).
 - **Hosting:** Static HTTPS deployment via **GitHub Pages** (`https://<user>.github.io/rower_tracker/`, Vite `base: '/rower_tracker/'`, automated GitHub Actions deployment, strict CSP enforced via `<meta>` tag).
 
 ### Security Posture
@@ -138,7 +138,7 @@ npm run preview
 ```text
 index.html                  # App shell, strict CSP <meta>, manifest link
 public/
-  manifest.webmanifest      # PWA metadata (fullscreen, dual orientation)
+  manifest.webmanifest      # PWA metadata (fullscreen, OS-controlled orientation)
   sw.js                     # Offline Service Worker (network-first HTML/manifest)
   icons/                    # App icons (192x192, 512x512)
 src/
@@ -166,6 +166,8 @@ tests/
   metrics.test.ts           # Unit tests for watts fallback and split formatting
   csv.test.ts               # Unit tests for CSV serialization & formula escaping
   db.test.ts                # Unit tests for IndexedDB session serialization/queries
+  mock-rower.test.ts        # Unit tests for simulated FTMS 0x2AD1 frame generation
+  smoke.test.ts             # Basic toolchain smoke test
 SPEC.md                     # This specification (source of truth)
 GEMINI.md                   # Agent & repository instructions
 ```
@@ -199,11 +201,12 @@ export function setMetricText(el: HTMLElement, value: string): void {
 - **Unit Tests (Vitest):**
   - `ftms-parser.test.ts`: Verify inverted Bit 0 (`0` = stroke rate/count present, `1` = omitted), `0.5` SPM scaling, 3-byte `uint24` distance decoding, `sint16` power, all optional bit combinations up to Bit 12, and truncated buffer handling.
   - `metrics.test.ts`: Verify Concept2 watts fallback (`2.80 / (split/500)^3`), out-of-range split guards, and `M:SS` split formatting.
-  - `recorder.test.ts`: Verify `ready → recording` on first stroke, 5s inactivity `recording → paused`, resume on next stroke, distance-reset delta protection, and 1 Hz downsampling.
+  - `recorder.test.ts`: Verify `ready → recording` on first stroke, 5s inactivity `recording → paused`, resume on next stroke, pace-integrated distance (`distanceMode: 'pace'`), distance-reset delta protection, and 1 Hz downsampling.
+  - `mock-rower.test.ts`: Verify simulated binary FTMS `0x2AD1` frame generation through `parseRowerData()`.
   - `csv.test.ts`: Verify single-session and multi-session CSV formatting plus formula-injection escaping (`=`, `+`, `-`, `@`, `\t`, `\r`).
   - `db.test.ts`: Verify IndexedDB CRUD (using `fake-indexeddb` in tests if needed) and reverse-chronological sorting.
 - **Manual / Hardware Verification:**
-  - Desktop browser verification using the built-in **Mock Rower Simulator** in landscape viewport (`915×412` Pixel 7 Pro logical size).
+  - Desktop browser verification using the built-in **Mock Rower Simulator** in landscape (`915×412`) and portrait (`412×915`) viewports (Pixel 7 Pro logical sizes).
   - Live hardware smoke test on Pixel 7 Pro Chrome with the Pooboo Dual Scull (`chrome://bluetooth-internals` + built-in BLE Debug Inspector).
 
 ---

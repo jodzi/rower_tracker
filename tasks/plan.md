@@ -51,4 +51,4 @@ Build a lightweight, ad-free, 100% client-side, landscape-first Web Bluetooth PW
 
 ## Open Questions
 
-- Verify on first physical Pixel 7 Pro + Pooboo test whether `0x1826` is advertised in scan packets and whether native Watts (Bit 5) is populated.
+- [x] Resolved on physical Pixel 7 Pro + Pooboo Dual Scull test: `0x1826` is advertised directly, `0x2AD1` emits alternating multipart packets (handled by `RowerDataMerger`), and native Watts (Bit 5) is populated. See [SPEC.md](../SPEC.md) for post-V1 updates.

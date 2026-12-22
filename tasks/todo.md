@@ -257,6 +257,6 @@ Source plan: [plan.md](./plan.md) | Source spec: [SPEC.md](../SPEC.md)
 ---
 
 ## Checkpoint: Complete V1
-- [x] All `SPEC.md` success criteria verified (automated checks; live Pooboo BLE hardware test pending)
+- [x] All `SPEC.md` success criteria verified (automated checks and live Pooboo BLE hardware test on Pixel 7 Pro verified; post-V1 polish tracked in `SPEC.md` and git history)
 - [x] `npm run typecheck && npm run lint && npm test && npm run build` pass
 - [x] Offline PWA manifest, Service Worker, and strict CSP verified

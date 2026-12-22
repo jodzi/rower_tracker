@@ -1,4 +1,5 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
+let gradientIdCounter = 0;
 
 export interface ChartPoint {
   label: string;
@@ -12,6 +13,8 @@ export interface ChartOptions {
   invertY?: boolean;
   formatY: (value: number) => string;
   height?: number;
+  referenceValue?: number | null;
+  referenceLabel?: string;
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -79,22 +82,25 @@ function appendGridAndAxes(
     const y = padTop + ratio * plotHeight;
     const value = invertY ? min + ratio * (max - min) : max - ratio * (max - min);
 
-    svg.append(
-      svgEl('line', {
-        x1: padLeft,
-        y1: y,
-        x2: width - padRight,
-        y2: y,
-        stroke: '#1e2430',
-        'stroke-width': 1,
-      }),
-    );
+    const attrs: Record<string, string | number> = {
+      x1: padLeft,
+      y1: y,
+      x2: width - padRight,
+      y2: y,
+      stroke: i === 2 ? '#2b3446' : '#1b2230',
+      'stroke-width': 1,
+    };
+    if (i < 2) {
+      attrs['stroke-dasharray'] = '3 4';
+    }
+    svg.append(svgEl('line', attrs));
 
     const label = svgEl('text', {
       x: padLeft - 8,
       y: y + 4,
       fill: '#9aa4b2',
       'font-size': 11,
+      'font-variant-numeric': 'tabular-nums',
       'text-anchor': 'end',
     });
     label.textContent = formatY(value);
@@ -136,7 +142,16 @@ function appendGridAndAxes(
 
 /** Builds a lightweight dependency-free inline SVG line chart card. */
 export function createLineChart(options: ChartOptions): HTMLElement {
-  const { title, color, points, invertY = false, formatY, height = 190 } = options;
+  const {
+    title,
+    color,
+    points,
+    invertY = false,
+    formatY,
+    height = 190,
+    referenceValue = null,
+    referenceLabel,
+  } = options;
   const { card, header } = createCardShell(title);
 
   if (points.length === 0) {
@@ -147,10 +162,14 @@ export function createLineChart(options: ChartOptions): HTMLElement {
     return card;
   }
 
+  let peakIndex = 0;
   let peakValue = points[0]?.value ?? 0;
-  for (const pt of points) {
+  for (let i = 0; i < points.length; i += 1) {
+    const pt = points[i];
+    if (!pt) continue;
     if (invertY ? pt.value < peakValue : pt.value > peakValue) {
       peakValue = pt.value;
+      peakIndex = i;
     }
   }
   const badge = document.createElement('span');
@@ -166,7 +185,11 @@ export function createLineChart(options: ChartOptions): HTMLElement {
   const plotWidth = width - padLeft - padRight;
   const plotHeight = height - padTop - padBottom;
 
-  const { min, max } = computeBounds(points.map((p) => p.value));
+  const boundsValues = points.map((p) => p.value);
+  if (referenceValue !== null && Number.isFinite(referenceValue)) {
+    boundsValues.push(referenceValue);
+  }
+  const { min, max } = computeBounds(boundsValues);
   const span = max - min || 1;
 
   const mapY = (val: number): number => {
@@ -186,6 +209,18 @@ export function createLineChart(options: ChartOptions): HTMLElement {
     'aria-label': title,
   });
 
+  // Soft vertical gradient fill created safely via createElementNS
+  gradientIdCounter += 1;
+  const gradId = `chart-grad-${gradientIdCounter}`;
+  const defs = svgEl('defs');
+  const grad = svgEl('linearGradient', { id: gradId, x1: 0, y1: 0, x2: 0, y2: 1 });
+  grad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': color, 'stop-opacity': 0.24 }),
+    svgEl('stop', { offset: '100%', 'stop-color': color, 'stop-opacity': 0.02 }),
+  );
+  defs.append(grad);
+  svg.append(defs);
+
   appendGridAndAxes(
     svg,
     width,
@@ -200,6 +235,36 @@ export function createLineChart(options: ChartOptions): HTMLElement {
     formatY,
     points,
   );
+
+  // Optional dashed horizontal reference line (e.g. session average)
+  if (referenceValue !== null && Number.isFinite(referenceValue)) {
+    const refY = mapY(referenceValue);
+    svg.append(
+      svgEl('line', {
+        x1: padLeft,
+        y1: refY.toFixed(1),
+        x2: width - padRight,
+        y2: refY.toFixed(1),
+        stroke: color,
+        'stroke-opacity': 0.5,
+        'stroke-width': 1.25,
+        'stroke-dasharray': '5 4',
+      }),
+    );
+    if (referenceLabel) {
+      const refText = svgEl('text', {
+        x: width - padRight - 2,
+        y: Math.max(padTop + 10, refY - 5).toFixed(1),
+        fill: color,
+        'fill-opacity': 0.85,
+        'font-size': 10,
+        'font-weight': 600,
+        'text-anchor': 'end',
+      });
+      refText.textContent = referenceLabel;
+      svg.append(refText);
+    }
+  }
 
   const coords: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < points.length; i += 1) {
@@ -218,8 +283,7 @@ export function createLineChart(options: ChartOptions): HTMLElement {
       svg.append(
         svgEl('polygon', {
           points: areaPoints,
-          fill: color,
-          'fill-opacity': 0.14,
+          fill: `url(#${gradId})`,
         }),
       );
     }
@@ -229,14 +293,14 @@ export function createLineChart(options: ChartOptions): HTMLElement {
         points: linePoints,
         fill: 'none',
         stroke: color,
-        'stroke-width': 2.5,
+        'stroke-width': 2.25,
         'stroke-linejoin': 'round',
         'stroke-linecap': 'round',
       }),
     );
   }
 
-  const dotStep = points.length > 40 ? Math.ceil(points.length / 30) : 1;
+  const dotStep = points.length > 40 ? Math.ceil(points.length / 28) : 1;
   for (let i = 0; i < coords.length; i += dotStep) {
     const c = coords[i];
     if (!c) continue;
@@ -244,8 +308,23 @@ export function createLineChart(options: ChartOptions): HTMLElement {
       svgEl('circle', {
         cx: c.x.toFixed(1),
         cy: c.y.toFixed(1),
-        r: points.length === 1 ? 5 : 3,
+        r: points.length === 1 ? 5 : 2.5,
         fill: color,
+      }),
+    );
+  }
+
+  // Highlight Best / Max point with crisp dark halo
+  const peakCoord = coords[peakIndex];
+  if (peakCoord && coords.length > 1) {
+    svg.append(
+      svgEl('circle', {
+        cx: peakCoord.x.toFixed(1),
+        cy: peakCoord.y.toFixed(1),
+        r: 4.5,
+        fill: color,
+        stroke: '#07090d',
+        'stroke-width': 2,
       }),
     );
   }

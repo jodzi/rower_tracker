@@ -97,21 +97,28 @@ function mountApp(root: HTMLElement): void {
 
   const navTabs = document.createElement('nav');
   navTabs.className = 'nav-tabs';
+  navTabs.setAttribute('role', 'tablist');
+  navTabs.setAttribute('aria-label', 'Primary views');
 
   const statusGroup = document.createElement('div');
   statusGroup.className = 'status-group';
 
   const connPill = document.createElement('span');
   connPill.className = 'status-pill';
+  connPill.setAttribute('role', 'status');
+  connPill.setAttribute('aria-live', 'polite');
   connPill.textContent = 'Offline';
 
   const recPill = document.createElement('span');
   recPill.className = 'status-pill';
+  recPill.setAttribute('role', 'status');
+  recPill.setAttribute('aria-live', 'polite');
   recPill.textContent = 'Idle';
 
   const debugBtn = document.createElement('button');
   debugBtn.type = 'button';
   debugBtn.className = 'btn btn-ghost btn-sm';
+  debugBtn.setAttribute('aria-pressed', 'false');
   debugBtn.textContent = 'BLE Debug';
 
   statusGroup.append(connPill, recPill, debugBtn);
@@ -126,6 +133,7 @@ function mountApp(root: HTMLElement): void {
       const isFull = document.fullscreenElement !== null;
       fullscreenBtn.textContent = isFull ? 'Exit Full' : 'Fullscreen';
       fullscreenBtn.classList.toggle('is-active', isFull);
+      fullscreenBtn.setAttribute('aria-pressed', String(isFull));
     };
 
     fullscreenBtn.addEventListener('click', () => {
@@ -320,6 +328,7 @@ function mountApp(root: HTMLElement): void {
   debugBtn.addEventListener('click', () => {
     const isOpen = hudView.toggleDebug();
     debugBtn.classList.toggle('is-active', isOpen);
+    debugBtn.setAttribute('aria-pressed', String(isOpen));
   });
 
   const tabDefs: Array<{ id: AppTab; label: string }> = [
@@ -332,7 +341,9 @@ function mountApp(root: HTMLElement): void {
   const selectTab = (tab: AppTab): void => {
     currentTab = tab;
     for (const [id, btn] of tabButtons.entries()) {
-      btn.classList.toggle('is-active', id === currentTab);
+      const isActive = id === currentTab;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
     }
     if (tab === 'live') {
       viewContainer.replaceChildren(hudView.getElement());
@@ -349,6 +360,8 @@ function mountApp(root: HTMLElement): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nav-tab';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', 'false');
     btn.textContent = def.label;
     btn.addEventListener('click', () => selectTab(def.id));
     tabButtons.set(def.id, btn);

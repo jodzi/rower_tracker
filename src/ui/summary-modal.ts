@@ -48,6 +48,7 @@ export class SummaryModal {
 
   private activeSession: WorkoutSession | null = null;
   private lastSavedNote = '';
+  private previouslyFocusedEl: HTMLElement | null = null;
 
   constructor(private readonly handlers: SummaryModalHandlers) {
     this.backdrop = createEl('div', 'modal-backdrop hidden');
@@ -138,12 +139,17 @@ export class SummaryModal {
     this.noteInput.value = session.note;
 
     this.setSaveStatus('Saving locally…');
+    this.previouslyFocusedEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.backdrop.classList.remove('hidden');
+    this.doneBtn.focus();
   }
 
   close(): void {
     this.backdrop.classList.add('hidden');
     this.activeSession = null;
+    this.previouslyFocusedEl?.focus();
+    this.previouslyFocusedEl = null;
   }
 
   setSaveStatus(message: string, isError = false): void {

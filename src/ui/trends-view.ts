@@ -123,13 +123,13 @@ export class TrendsView {
       }),
       createLineChart({
         title: 'Avg Power Over Time (Watts)',
-        color: '#22c55e',
+        color: '#34d399',
         points: wattsPoints,
         formatY: (v) => `${Math.round(v)} W`,
       }),
       createBarChart({
         title: 'Distance Per Session (m)',
-        color: '#a855f7',
+        color: '#60a5fa',
         points: distancePoints,
         formatY: (v) => `${formatDistance(v)} m`,
       }),

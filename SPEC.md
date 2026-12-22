@@ -51,13 +51,11 @@ Build a personal, ad-free, 100% client-side, landscape-first Web Bluetooth Progr
 - **BLE Debug Inspector:**
   - Collapsible drawer/panel accessible from the top bar displaying the latest raw hex packet, decoded flag bits, and parsed fields so any Pooboo firmware quirks can be diagnosed directly on the Pixel 7 Pro.
 
-### 2. Live Landscape HUD
+### 2. Live Dual-Orientation HUD (Landscape-First)
 - **Orientation & Layout:**
-  - Landscape-first dark high-contrast UI (OLED black `#000000` / deep charcoal `#0d0f14` surfaces, crisp tabular numerals `font-variant-numeric: tabular-nums`).
-  - **Primary Row (Largest):** `Stroke Rate (SPM)` and `500m Split (M:SS)`.
-  - **Prominent Third Metric:** `Watts (W)`.
-  - **Secondary Row:** `Elapsed Time (MM:SS)` and `Distance (m)` (plus connection/recorder status badge and action buttons).
-  - **Bottom Bar in Landscape:** Navigation/status bar (`Live HUD / History / Trends`, pills, `BLE Debug`, `Fullscreen`) sits along the bottom edge in landscape so Time, Distance, and action controls clear the rower's phone-holder lip.
+  - Dual orientation (`"orientation": "any"` in `manifest.webmanifest`) with a dark high-contrast OLED athletic-instrument palette (`#000000` canvas, `#0b0e14` surfaces, semantic top accent bars: amber SPM, cyan 500m Split, emerald Watts, crisp tabular numerals `font-variant-numeric: tabular-nums`).
+  - **Landscape Layout:** 3-column hero row (`SPM`, `500m Split`, `Watts`), 3-column secondary row (`Elapsed Time`, `Distance (m)`, action controls), and a **bottom navigation/status bar** clearing the rower's phone-holder lip.
+  - **Portrait Layout:** Top navigation/status bar, full-width `500m Split` hero, 2-column `SPM` + `Watts`, 2-column `Elapsed Time` + `Distance (m)`, and full-width thumb-friendly action controls at the bottom.
   - Touch targets for interactive buttons at least `48×48px` for sweaty-finger usability.
 - **Screen Wake Lock:**
   - Acquire `navigator.wakeLock.request('screen')` whenever connected or actively recording; automatically re-acquire on `document.visibilitychange` when returning to foreground.
@@ -248,9 +246,7 @@ export function setMetricText(el: HTMLElement, value: string): void {
 - **Direct Garmin Connect / Strava Sync & FIT/TCX Export:** User manually enters total distance into Garmin Connect.
 - **Manual Start/Stop Toggle UI:** V1 defaults to hands-free auto-start/auto-pause; architecture keeps telemetry and recording decoupled so adding a manual toggle later is trivial.
 - **Cloud Accounts / Cross-Device Sync / Backend:** Intentionally excluded to keep privacy, simplicity, and security maximal.
-- **Portrait + Landscape Dual Orientation Support:** V1 locks PWA orientation to `landscape` in `manifest.webmanifest`; V2 will support seamless portrait and landscape layouts.
-- **Bulk History Cleanup ("Clear All" / Multi-Select Delete):** V1 supports single-session deletion (2-tap **Delete → Confirm Delete?** in History); V2 will add bulk clearing for test runs or old sessions.
-- **UI & SVG Chart Polish Pass:** Apply `frontend-ui-engineering` visual refinement to HUD typography, spacing, and History/Trends SVG charts after real Peloton class feedback.
+- **Bulk History Cleanup ("Clear All" / Multi-Select Delete):** V1 supports single-session deletion (2-tap **Delete → Confirm Delete?** in History); V2 can add bulk clearing if needed later.
 
 ---
 

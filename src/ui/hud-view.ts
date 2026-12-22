@@ -92,6 +92,8 @@ export class HudView {
 
     // Banner
     this.bannerEl = createEl('div', 'hud-banner hidden');
+    this.bannerEl.setAttribute('role', 'status');
+    this.bannerEl.setAttribute('aria-live', 'polite');
     this.bannerTextEl = createEl('span', 'hud-banner-text');
     this.bannerActionEl = createEl('div', 'hud-banner-actions');
     this.bannerEl.append(this.bannerTextEl, this.bannerActionEl);
@@ -99,19 +101,19 @@ export class HudView {
     // Primary hero metrics
     const heroGrid = createEl('div', 'hud-hero-grid');
 
-    const spmCard = createEl('div', 'metric-card metric-card-primary');
+    const spmCard = createEl('div', 'metric-card metric-card-primary metric-card-spm');
     const spmLabel = createEl('span', 'metric-label', 'STROKE RATE');
     this.spmValueEl = createEl('div', 'metric-value metric-value-xl', '--');
     const spmUnit = createEl('span', 'metric-unit', 'SPM');
     spmCard.append(spmLabel, this.spmValueEl, spmUnit);
 
-    const splitCard = createEl('div', 'metric-card metric-card-primary metric-card-accent');
+    const splitCard = createEl('div', 'metric-card metric-card-primary metric-card-split');
     const splitLabel = createEl('span', 'metric-label', '500M SPLIT');
     this.splitValueEl = createEl('div', 'metric-value metric-value-xl', '--:--');
     const splitUnit = createEl('span', 'metric-unit', '/500m');
     splitCard.append(splitLabel, this.splitValueEl, splitUnit);
 
-    const wattsCard = createEl('div', 'metric-card metric-card-watts');
+    const wattsCard = createEl('div', 'metric-card metric-card-primary metric-card-watts');
     const wattsLabel = createEl('span', 'metric-label', 'POWER');
     this.wattsValueEl = createEl('div', 'metric-value metric-value-lg', '--');
     this.wattsNoteEl = createEl('span', 'metric-unit', 'WATTS');
@@ -122,12 +124,12 @@ export class HudView {
     // Secondary row (Time, Distance, Controls)
     const secondaryGrid = createEl('div', 'hud-secondary-grid');
 
-    const timeCard = createEl('div', 'metric-card metric-card-secondary');
+    const timeCard = createEl('div', 'metric-card metric-card-secondary metric-card-time');
     const timeLabel = createEl('span', 'metric-label', 'ELAPSED TIME');
     this.timeValueEl = createEl('div', 'metric-value metric-value-md', '00:00');
     timeCard.append(timeLabel, this.timeValueEl);
 
-    const distCard = createEl('div', 'metric-card metric-card-secondary');
+    const distCard = createEl('div', 'metric-card metric-card-secondary metric-card-distance');
     const distLabel = createEl('span', 'metric-label', 'DISTANCE');
     const distRow = createEl('div', 'metric-inline');
     this.distanceValueEl = createEl('span', 'metric-value metric-value-md', '0');

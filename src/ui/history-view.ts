@@ -252,18 +252,24 @@ export class HistoryView {
         points: splitPoints,
         invertY: true,
         formatY: (v) => formatSplit(v),
+        referenceValue: session.avgSplitSec,
+        referenceLabel: session.avgSplitSec !== null ? `Avg ${formatSplit(session.avgSplitSec)}` : undefined,
       }),
       createLineChart({
         title: 'Power (Watts)',
-        color: '#22c55e',
+        color: '#34d399',
         points: wattPoints,
         formatY: (v) => `${Math.round(v)} W`,
+        referenceValue: session.avgWatts,
+        referenceLabel: session.avgWatts !== null ? `Avg ${session.avgWatts} W` : undefined,
       }),
       createLineChart({
         title: 'Stroke Rate (SPM)',
-        color: '#f59e0b',
+        color: '#fbbf24',
         points: spmPoints,
         formatY: (v) => `${Math.round(v)}`,
+        referenceValue: session.avgSpm,
+        referenceLabel: session.avgSpm !== null ? `Avg ${session.avgSpm}` : undefined,
       }),
     );
 
